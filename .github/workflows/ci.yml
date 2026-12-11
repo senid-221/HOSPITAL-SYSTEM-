@@ -1,0 +1,23 @@
+name: Validate hospital system
+
+on:
+  push:
+    branches:
+      - main
+      - fix/hospital-auth-api-database
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: bun run lint
+      - name: Build frontend
+        run: bun run build
