@@ -1,4 +1,8 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { OAuth2Client } from 'google-auth-library';
+import { SignJWT } from 'jose';
+import { randomBytes } from 'node:crypto';
+import { SESSION_COOKIE_NAME, getSessionKey } from './src/lib/session.ts';
 import * as dotenv from 'dotenv';
 import express from 'express';
 import fs from 'fs';
@@ -82,6 +86,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
@@ -242,6 +247,102 @@ async function resolveIdentityAndCbhi(
       '). Submit to route to Mutuelle Center for CBHI confirmation.',
   };
 }
+
+function getGoogleOAuthClient(req: express.Request): OAuth2Client {
+  const clientId = process.env['GOOGLE_CLIENT_ID'];
+  const clientSecret = process.env['GOOGLE_CLIENT_SECRET'];
+  if (!clientId || !clientSecret) {
+    throw new Error('Google OAuth is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.');
+  }
+  const redirectUri = process.env['GOOGLE_REDIRECT_URI']
+    || `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
+  return new OAuth2Client(clientId, clientSecret, redirectUri);
+}
+
+function readCookie(req: express.Request, name: string): string | undefined {
+  const cookieHeader = req.headers.cookie || '';
+  const entry = cookieHeader.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined;
+}
+
+function cookieOptions(req: express.Request): string {
+  return req.secure ? '; Secure' : '';
+}
+
+app.get('/api/auth/google', (req, res) => {
+  try {
+    const client = getGoogleOAuthClient(req);
+    const state = randomBytes(32).toString('hex');
+    res.setHeader('Set-Cookie',
+      `google_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=600${cookieOptions(req)}`);
+    const authorizationUrl = client.generateAuthUrl({
+      access_type: 'online',
+      scope: ['openid', 'email', 'profile'],
+      state,
+      prompt: 'select_account',
+    });
+    res.redirect(302, authorizationUrl);
+  } catch (error) {
+    console.error('Google OAuth start failed:', error);
+    res.status(503).send('Google Sign-In is not configured on the server.');
+  }
+});
+
+app.get('/api/auth/google/callback', async (req, res) => {
+  const clearStateCookie = 'google_oauth_state=; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=0' + cookieOptions(req);
+  try {
+    const code = typeof req.query['code'] === 'string' ? req.query['code'] : '';
+    const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
+    const savedState = readCookie(req, 'google_oauth_state');
+    res.setHeader('Set-Cookie', clearStateCookie);
+    if (!code || !state || !savedState || state !== savedState) {
+      res.redirect(302, '/?authError=google_signin_failed');
+      return;
+    }
+
+    const client = getGoogleOAuthClient(req);
+    const { tokens } = await client.getToken(code);
+    if (!tokens.id_token) throw new Error('Google did not return an ID token.');
+    const ticket = await client.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: process.env['GOOGLE_CLIENT_ID'],
+    });
+    const profile = ticket.getPayload();
+    if (!profile?.sub || !profile.email || profile.email_verified !== true) {
+      throw new Error('Google account profile is incomplete or email is not verified.');
+    }
+
+    const sessionToken = await new SignJWT({
+      email: profile.email,
+      name: profile.name || profile.email.split('@')[0],
+      picture: profile.picture || '',
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer('caregrid-hospital')
+      .setAudience('caregrid-web')
+      .setSubject(profile.sub)
+      .setIssuedAt()
+      .setExpirationTime('7d')
+      .sign(getSessionKey());
+
+    res.setHeader('Set-Cookie', [
+      clearStateCookie,
+      `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${cookieOptions(req)}`,
+    ]);
+    res.redirect(302, '/');
+  } catch (error) {
+    console.error('Google OAuth callback failed:', error);
+    res.setHeader('Set-Cookie', clearStateCookie);
+    res.redirect(302, '/?authError=google_signin_failed');
+  }
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.setHeader('Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` + cookieOptions(_req));
+  res.status(200).json({ ok: true });
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'caregrid-health' });
