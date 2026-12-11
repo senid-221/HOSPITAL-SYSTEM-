@@ -20,7 +20,7 @@ export function PhonePinAuth({ onAuthComplete }: Props) {
     setError('');
     setBusy(true);
     try {
-      if (!/^\\+[1-9]\\d{7,14}$/.test(phone.trim())) {
+      if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
         throw new Error('Andika nimero mu buryo mpuzamahanga, urugero +2507XXXXXXXX.');
       }
       verifier.current?.clear();
@@ -40,8 +40,8 @@ export function PhonePinAuth({ onAuthComplete }: Props) {
     setError('');
     setBusy(true);
     try {
-      if (!/^\\d{6,8}$/.test(pin)) throw new Error('PIN igomba kuba imibare 6 kugeza kuri 8.');
-      if (!/^\\d{6}$/.test(code.trim())) throw new Error('Andika OTP y’imibare 6.');
+      if (!/^\d{6,8}$/.test(pin)) throw new Error('PIN igomba kuba imibare 6 kugeza kuri 8.');
+      if (!/^\d{6}$/.test(code.trim())) throw new Error('Andika OTP y’imibare 6.');
       if (!confirmation) throw new Error('Banza usabe OTP.');
       const credential = await confirmation.confirm(code.trim());
       const idToken = await credential.user.getIdToken();
