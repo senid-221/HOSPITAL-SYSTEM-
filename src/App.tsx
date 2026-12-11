@@ -1,6 +1,13 @@
 
 import {
   Activity,
+  Bell,
+  FileText,
+  FlaskConical,
+  Pill,
+  Settings,
+  CalendarDays,
+  ChartNoAxesCombined,
   BedDouble,
   Calendar,
   ExternalLink,
@@ -22,7 +29,8 @@ import { AppointmentsView } from './components/AppointmentsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MituelCenterView } from './components/MituelCenterView';
 import { MutuellePortalPage } from './components/MutuellePortalPage';
-import { OverviewView } from './components/OverviewView';\nimport { AdditionalModulesView } from './components/AdditionalModulesView';
+import { OverviewView } from './components/OverviewView';
+import { AdditionalModulesView } from './components/AdditionalModulesView';
 import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
 import { StaffView } from './components/StaffView';
@@ -91,7 +99,14 @@ const NAV_ITEMS: Array<{
   { id: 'wards', label: 'Wards & Beds', icon: BedDouble },
   { id: 'appointments', label: 'Appointments', icon: Calendar },
   { id: 'staff', label: 'Staff Roster', icon: Stethoscope },
-  { id: 'mituel', label: 'Mutuelle Center', icon: ShieldCheck },\n  { id: 'laboratory', label: 'Laboratory', icon: FlaskConical },\n  { id: 'pharmacy', label: 'Pharmacy', icon: Pill },\n  { id: 'visits', label: 'Patient Visits', icon: CalendarDays },\n  { id: 'records', label: 'Medical Records', icon: FileText },\n  { id: 'reports', label: 'Reports & Analytics', icon: ChartNoAxesCombined },\n  { id: 'notifications', label: 'Notifications', icon: Bell },\n  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'mituel', label: 'Mutuelle Center', icon: ShieldCheck },
+  { id: 'laboratory', label: 'Laboratory', icon: FlaskConical },
+  { id: 'pharmacy', label: 'Pharmacy', icon: Pill },
+  { id: 'visits', label: 'Patient Visits', icon: CalendarDays },
+  { id: 'records', label: 'Medical Records', icon: FileText },
+  { id: 'reports', label: 'Reports & Analytics', icon: ChartNoAxesCombined },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 const VIEW_TITLES: Record<ActiveView, { section: string; subtitle: string }> = {
@@ -124,6 +139,13 @@ const VIEW_TITLES: Record<ActiveView, { section: string; subtitle: string }> = {
     subtitle:
       'CBHI household registry, National ID verification, and 250 RWF Mobile Money clearance',
   },
+  laboratory: { section: 'Laboratory', subtitle: 'Diagnostic testing and laboratory workflow' },
+  pharmacy: { section: 'Pharmacy', subtitle: 'Medication and prescription workflow' },
+  visits: { section: 'Patient Visits', subtitle: 'Patient encounter schedule and visit activity' },
+  records: { section: 'Medical Records', subtitle: 'Patient files and clinical history' },
+  reports: { section: 'Reports & Analytics', subtitle: 'Hospital activity and clinical workspace metrics' },
+  notifications: { section: 'Notifications', subtitle: 'Clinical alerts and appointment reminders' },
+  settings: { section: 'Settings', subtitle: 'Hospital workspace configuration' },
 };
 
 function HospitalPlatform() {
@@ -969,6 +991,16 @@ function HospitalPlatform() {
                   }
                   onEnrollCbhiHousehold={handleEnrollCbhiHousehold}
                   onOpenPublicPortal={() => navigateToPath('/mutuelle-portal')}
+                />
+              )}
+
+              {(['laboratory', 'pharmacy', 'visits', 'records', 'reports', 'notifications', 'settings'] as ActiveView[]).includes(activeView) && (
+                <AdditionalModulesView
+                  view={activeView}
+                  patients={workspace.patients}
+                  appointments={workspace.appointments}
+                  staff={workspace.staff}
+                  onSelectPatient={(p) => setSelectedPatientId(p.id)}
                 />
               )}
             </>
