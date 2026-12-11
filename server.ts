@@ -276,7 +276,7 @@ app.post('/api/auth/phone-pin/login', async (req, res) => {
       res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
       return;
     }
-    const customToken = await adminAuth.createCustomToken(account.uid);
+    const customToken = await adminAuth.createCustomToken(account.uid, { phone_verified: true });
     res.json({ token: customToken });
   } catch (error) {
     console.error('Phone/PIN sign-in failed:', error);
