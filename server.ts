@@ -1024,23 +1024,26 @@ app.post('/api/ai/symptom-triage', requireAuth, async (req: AuthRequest, res) =>
         ? patientSex
         : 'Female';
 
+    // Keep direct patient identifiers in CareGrid; do not send names to the AI provider.
     const prompt = [
-      `Patient Name: ${String(patientName).trim()}`,
       `Age: ${Math.round(parsedAge)} years`,
       `Sex: ${cleanSex}`,
       `Reported Symptoms: ${String(symptomsText).trim()}`,
       '',
-      'Perform a clinical triage assessment in clear English.',
+      'Perform a clinical triage assessment. Detect whether the symptom description is in Kinyarwanda, English, or French, and write all patient-facing text in that same language.',
+      'Keep urgencyLevel and recommendedDepartment values in the exact English enum values required by the response schema.',
       'Determine whether the patient needs immediate hospital emergency care, same-day in-person care, a phone consultation with a specialist doctor, or safe self-care monitoring.',
-      'Provide practical, medically responsible guidance on what to do immediately, possible clinical causes (not a final diagnosis), and hospital emergency warning signs.',
-    ].join('\n');
+      'Provide practical, medically responsible guidance on what to do immediately, possible clinical causes (not a diagnosis), and hospital emergency warning signs.',
+      'Never claim certainty, never prescribe medication or dosage, and never advise delaying emergency care when red-flag symptoms are present.',
+      'If information is insufficient, state that clearly and recommend assessment by a licensed clinician rather than guessing.',
+    ].join('\\n');
 
     const response = await aiClient.models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         systemInstruction:
-          'You are a clinical triage assistant inside CareGrid Health. Respond strictly in English. Prioritize patient safety: if there are red-flag symptoms (chest pain, breathing difficulty, severe bleeding, stroke signs, altered consciousness, high fever in an infant, severe abdominal pain), set shouldGoToHospital to true and urgencyLevel to "Emergency - Go to Hospital Immediately". Recommend one hospital department strictly from: ICU, Emergency, Cardiology, General Surgery, Pediatrics. Always advise seeking emergency care if symptoms worsen.',
+          'You are CareGrid Health clinical triage support, not a diagnosing clinician. Respond to patient-facing text in the same language as the symptom description (Kinyarwanda, English, or French); keep only schema enum values in English. Be conservative and prioritize safety. If there are signs of a life-threatening emergency, set shouldGoToHospital=true and urgencyLevel="Emergency - Go to Hospital Immediately". Red flags include chest pain, severe or difficult breathing, severe bleeding, stroke signs, fainting or altered consciousness, seizures, blue lips, severe allergic reaction, suicidal intent, severe dehydration, and a seriously ill infant. Never recommend phone consultation or self-care instead of emergency evaluation for red flags. Recommend one department strictly from: ICU, Emergency, Cardiology, General Surgery, Pediatrics. Do not provide a definitive diagnosis or medication dosing. Always advise emergency care if symptoms worsen and explain uncertainty when details are insufficient.',
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -1150,11 +1153,15 @@ app.post('/api/ai/symptom-triage', requireAuth, async (req: AuthRequest, res) =>
       patientPhone: String(patientPhone ?? '').replace(/\s+/g, ''),
       symptomsText: String(symptomsText).trim(),
       urgencyLevel,
-      shouldGoToHospital: Boolean(parsedJson.shouldGoToHospital),
+      shouldGoToHospital:
+        urgencyLevel === 'Emergency - Go to Hospital Immediately' ||
+        parsedJson.shouldGoToHospital === true,
       teleconsultEligible:
-        typeof parsedJson.teleconsultEligible === 'boolean'
-          ? parsedJson.teleconsultEligible
-          : !parsedJson.shouldGoToHospital,
+        urgencyLevel === 'Emergency - Go to Hospital Immediately'
+          ? false
+          : typeof parsedJson.teleconsultEligible === 'boolean'
+            ? parsedJson.teleconsultEligible
+            : true,
       recommendedDepartment,
       recommendedSpecialistRole:
         String(parsedJson.recommendedSpecialistRole ?? '').trim() || 'Attending Physician',
