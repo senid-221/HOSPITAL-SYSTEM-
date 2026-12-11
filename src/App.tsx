@@ -1,4 +1,4 @@
-import { onAuthStateChanged, type User } from 'firebase/auth';
+
 import {
   Activity,
   BedDouble,
@@ -27,7 +27,7 @@ import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
 import { StaffView } from './components/StaffView';
 import { WardsView } from './components/WardsView';
-import { auth, logOut, signInWithGoogle } from './lib/firebase';
+import { logOut, signInWithGoogle } from './lib/auth';
 import {
   analyzeSymptomsAiApi,
   createAppointmentApi,
@@ -132,7 +132,7 @@ function HospitalPlatform() {
   const [wardInitialDept, setWardInitialDept] = useState<Department | 'All'>('All');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<{ uid: string; email: string; displayName: string } | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -151,11 +151,16 @@ function HospitalPlatform() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthReady(true);
-    });
-    return unsubscribe;
+    let cancelled = false;
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json() as Promise<{ user: { uid: string; email: string; displayName: string } }>;
+      })
+      .then((data) => { if (!cancelled) setUser(data?.user ?? null); })
+      .catch(() => { if (!cancelled) setUser(null); })
+      .finally(() => { if (!cancelled) setAuthReady(true); });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -229,7 +234,7 @@ function HospitalPlatform() {
   const handleGoogleSignIn = async () => {
     setAuthError('');
     try {
-      await signInWithGoogle();
+      signInWithGoogle();
     } catch (err) {
       setAuthError(
         err instanceof Error ? err.message : 'Google sign-in was cancelled.',
