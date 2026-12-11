@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, RecaptchaVerifier, signInWithCustomToken, signInWithPhoneNumber, signInWithPopup, signOut } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -23,4 +23,20 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
     headers.set('Content-Type', 'application/json');
   }
   return fetch(input, { ...init, headers });
+}
+
+
+export { RecaptchaVerifier, signInWithPhoneNumber, signInWithCustomToken };
+
+export async function signInWithPhonePin(phoneNumber: string, pin: string) {
+  const response = await fetch('/api/auth/phone-pin/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phoneNumber, pin }),
+  });
+  const data = (await response.json()) as { token?: string; error?: string };
+  if (!response.ok || !data.token) {
+    throw new Error(data.error || 'Phone number or PIN is incorrect.');
+  }
+  return signInWithCustomToken(auth, data.token);
 }
