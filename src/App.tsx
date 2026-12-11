@@ -15,7 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AdmitPatientModal } from './components/AdmitPatientModal';
 import { AiSymptomTriageView } from './components/AiSymptomTriageView';
 import { AppointmentsView } from './components/AppointmentsView';
@@ -237,7 +237,7 @@ function HospitalPlatform() {
     }
   };
 
-  const handleEmailAuth = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleEmailAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthError('');
     setAuthBusy(true);
@@ -733,7 +733,7 @@ function HospitalPlatform() {
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-700">Password</span>
-              <input type="password" required minLength={8}
+              <input type="password" required minLength={authMode === 'signup' ? 8 : 6}
                 autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                 value={authPassword} onChange={(event) => setAuthPassword(event.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-[var(--cg-primary)]"
