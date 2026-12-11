@@ -35,6 +35,7 @@ import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
 import { StaffView } from './components/StaffView';
 import { WardsView } from './components/WardsView';
+import { PhonePinAuth } from './components/PhonePinAuth';
 import { logOut, signInWithGoogle } from './lib/auth';
 import {
   analyzeSymptomsAiApi,
@@ -719,7 +720,7 @@ function HospitalPlatform() {
               Sign in to Hospital Operations
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Authenticate with your Google Cloud account to access patient EHR records, ward capacity, National ID verification, and the Mutuelle Center in PostgreSQL.
+              Use Google Sign-In or verify your phone number and create a PIN to access hospital operations.
             </p>
           </div>
 
@@ -733,6 +734,14 @@ function HospitalPlatform() {
             className="w-full px-4 py-3 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl inline-flex items-center justify-center gap-2 transition-colors">
             <LogIn className="w-4 h-4" aria-hidden="true" /><span>Continue with Google</span>
           </button>
+
+          <PhonePinAuth
+            onAuthComplete={(signedInUser) => {
+              setUser(signedInUser);
+              setAuthReady(true);
+              setAuthError('');
+            }}
+          />
         </div>
       </div>
     );
