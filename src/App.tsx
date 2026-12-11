@@ -27,7 +27,7 @@ import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
 import { StaffView } from './components/StaffView';
 import { WardsView } from './components/WardsView';
-import { auth, logOut, signInWithGoogle } from './lib/firebase';
+import { auth, logOut, signInWithEmail, signInWithGoogle, signUpWithEmail } from './lib/firebase';
 import {
   analyzeSymptomsAiApi,
   createAppointmentApi,
@@ -135,7 +135,7 @@ function HospitalPlatform() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
-  const [authError, setAuthError] = useState('');
+  const [authError, setAuthError] = useState('');\n  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');\n  const [authEmail, setAuthEmail] = useState('');\n  const [authPassword, setAuthPassword] = useState('');\n  const [authBusy, setAuthBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(EMPTY_WORKSPACE);
@@ -234,6 +234,30 @@ function HospitalPlatform() {
       setAuthError(
         err instanceof Error ? err.message : 'Google sign-in was cancelled.',
       );
+    }
+  };
+
+  const handleEmailAuth = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      if (authMode === 'signup') {
+        await signUpWithEmail(authEmail.trim(), authPassword);
+        setAuthError('Account created. Check your email and verify your address before signing in.');
+        setAuthMode('signin');
+        setAuthPassword('');
+      } else {
+        const credential = await signInWithEmail(authEmail.trim(), authPassword);
+        if (!credential.user.emailVerified) {
+          await logOut();
+          setAuthError('Please verify your email address before signing in. Check your inbox for the verification link.');
+        }
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to authenticate. Please try again.');
+    } finally {
+      setAuthBusy(false);
     }
   };
 
@@ -699,14 +723,43 @@ function HospitalPlatform() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => void handleGoogleSignIn()}
-            className="w-full px-4 py-3 text-sm font-medium text-white bg-[var(--cg-primary)] hover:bg-[var(--cg-primary-hover)] rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
-          >
-            <LogIn className="w-4 h-4" aria-hidden="true" />
-            <span>Sign in with Google</span>
+          <form onSubmit={(event) => void handleEmailAuth(event)} className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700">Email address</span>
+              <input type="email" required autoComplete="email" value={authEmail}
+                onChange={(event) => setAuthEmail(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-[var(--cg-primary)]"
+                placeholder="name@hospital.com" />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700">Password</span>
+              <input type="password" required minLength={8}
+                autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                value={authPassword} onChange={(event) => setAuthPassword(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-[var(--cg-primary)]"
+                placeholder="At least 8 characters" />
+            </label>
+            <button type="submit" disabled={authBusy}
+              className="w-full px-4 py-3 text-sm font-medium text-white bg-[var(--cg-primary)] hover:bg-[var(--cg-primary-hover)] disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-colors">
+              <LogIn className="w-4 h-4" aria-hidden="true" />
+              <span>{authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Sign in'}</span>
+            </button>
+          </form>
+          <div className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="h-px flex-1 bg-slate-200" /><span>OR</span><span className="h-px flex-1 bg-slate-200" />
+          </div>
+          <button type="button" onClick={() => void handleGoogleSignIn()}
+            className="w-full px-4 py-3 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl inline-flex items-center justify-center gap-2 transition-colors">
+            <LogIn className="w-4 h-4" aria-hidden="true" /><span>Continue with Google</span>
           </button>
+          <p className="text-center text-xs text-slate-600">
+            {authMode === 'signup' ? 'Already have an account?' : "Don't have an account?"}{' '}
+            <button type="button"
+              onClick={() => { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); setAuthError(''); }}
+              className="font-semibold text-[var(--cg-primary)] hover:underline">
+              {authMode === 'signup' ? 'Sign in' : 'Create account'}
+            </button>
+          </p>
         </div>
       </div>
     );
