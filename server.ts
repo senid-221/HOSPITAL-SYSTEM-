@@ -255,7 +255,7 @@ app.get('/api/health', (_req, res) => {
 app.post('/api/auth/phone-pin/login', async (req, res) => {
   const phoneNumber = String(req.body?.phoneNumber ?? '').trim();
   const pin = String(req.body?.pin ?? '');
-  if (!/^\\+[1-9]\\d{7,14}$/.test(phoneNumber) || !/^\\d{4,8}$/.test(pin)) {
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber) || !/^\d{4,8}$/.test(pin)) {
     res.status(400).json({ error: 'Enter a valid international phone number and a 4–8 digit PIN.' });
     return;
   }
@@ -288,7 +288,7 @@ app.post('/api/auth/phone-pin/set', requireAuth, async (req: AuthRequest, res) =
   const phoneNumber = req.user?.phone_number;
   const pin = String(req.body?.pin ?? '');
   const displayName = String(req.body?.displayName ?? 'Clinician').trim().slice(0, 100) || 'Clinician';
-  if (!phoneNumber || !/^\\d{4,8}$/.test(pin)) {
+  if (!phoneNumber || !/^\d{4,8}$/.test(pin)) {
     res.status(400).json({ error: 'A verified phone number and a 4–8 digit PIN are required.' });
     return;
   }
@@ -1164,8 +1164,9 @@ async function startServer() {
     });
   }
 
-  app.listen(3000, '0.0.0.0', () => {
-    console.log('CareGrid Health server listening on http://0.0.0.0:3000');
+  const port = Number(process.env['PORT'] || 3000);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`CareGrid Health server listening on port ${port}`);
   });
 }
 
