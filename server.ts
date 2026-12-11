@@ -1,8 +1,9 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { OAuth2Client } from 'google-auth-library';
 import { SignJWT } from 'jose';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { SESSION_COOKIE_NAME, getSessionKey } from './src/lib/session.ts';
+import { firebaseAdminAuth } from './src/lib/firebase-admin.ts';
 import * as dotenv from 'dotenv';
 import express from 'express';
 import fs from 'fs';
@@ -13,6 +14,8 @@ import {
   findCbhiHouseholdByHeadNid,
   getMutuelSubmissionByIdDb,
   getOrCreateUser,
+  getUserByPhone,
+  setUserPhonePin,
   getPatientNotesDb,
   getWorkspaceForUser,
   insertAiTriageSessionDb,
@@ -335,6 +338,125 @@ app.get('/api/auth/google/callback', async (req, res) => {
     console.error('Google OAuth callback failed:', error);
     res.setHeader('Set-Cookie', clearStateCookie);
     res.redirect(302, '/?authError=google_signin_failed');
+  }
+});
+
+
+async function issuePhoneSession(
+  req: express.Request,
+  res: express.Response,
+  user: { uid: string; email: string; displayName: string; phoneNumber: string },
+) {
+  const sessionToken = await new SignJWT({
+    email: user.email,
+    name: user.displayName,
+    picture: '',
+    phone_number: user.phoneNumber,
+    auth_method: 'phone_pin',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer('caregrid-hospital')
+    .setAudience('caregrid-web')
+    .setSubject(user.uid)
+    .setIssuedAt()
+    .setExpirationTime('7d')
+    .sign(getSessionKey());
+
+  res.setHeader('Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${cookieOptions(req)}`);
+  return { uid: user.uid, email: user.email, displayName: user.displayName };
+}
+
+const phonePinAttempts = new Map<string, { count: number; resetAt: number }>();
+
+app.post('/api/auth/phone-pin/register', async (req, res) => {
+  const authorization = req.headers.authorization || '';
+  if (!authorization.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Phone verification token is missing.' });
+    return;
+  }
+  const idToken = authorization.slice('Bearer '.length).trim();
+  const pin = String(req.body?.pin ?? '');
+  const displayName = String(req.body?.displayName ?? 'Clinician').trim().slice(0, 100) || 'Clinician';
+  if (!/^\\d{6,8}$/.test(pin)) {
+    res.status(400).json({ error: 'PIN must contain 6 to 8 digits.' });
+    return;
+  }
+  try {
+    const decoded = await firebaseAdminAuth.verifyIdToken(idToken);
+    const phoneNumber = decoded.phone_number;
+    const provider = decoded.firebase?.sign_in_provider;
+    if (typeof phoneNumber !== 'string' || provider !== 'phone' || !/^\\+[1-9]\\d{7,14}$/.test(phoneNumber)) {
+      res.status(403).json({ error: 'A verified Firebase phone number is required.' });
+      return;
+    }
+    const existing = await getUserByPhone(phoneNumber);
+    if (existing && existing.uid !== decoded.uid) {
+      res.status(409).json({ error: 'This phone number is already registered. Sign in with your PIN.' });
+      return;
+    }
+    const userRow = await getOrCreateUser(decoded.uid, decoded.email ?? '', displayName);
+    const salt = randomBytes(16).toString('hex');
+    const pinHash = salt + ':' + scryptSync(pin, salt, 64).toString('hex');
+    await setUserPhonePin(decoded.uid, phoneNumber, pinHash);
+    const user = await issuePhoneSession(req, res, {
+      uid: userRow.uid,
+      email: userRow.email,
+      displayName: userRow.displayName,
+      phoneNumber,
+    });
+    res.status(200).json({ user });
+  } catch (error) {
+    console.error('Phone registration failed:', error);
+    res.status(401).json({ error: 'Phone verification failed or the account could not be created.' });
+  }
+});
+
+app.post('/api/auth/phone-pin/login', async (req, res) => {
+  const phoneNumber = String(req.body?.phoneNumber ?? '').trim();
+  const pin = String(req.body?.pin ?? '');
+  if (!/^\\+[1-9]\\d{7,14}$/.test(phoneNumber) || !/^\\d{6,8}$/.test(pin)) {
+    res.status(400).json({ error: 'Enter a valid international phone number and a 6–8 digit PIN.' });
+    return;
+  }
+
+  const attemptKey = `${req.ip}:${phoneNumber}`;
+  const now = Date.now();
+  const previous = phonePinAttempts.get(attemptKey);
+  if (previous && previous.resetAt > now && previous.count >= 5) {
+    res.status(429).json({ error: 'Too many sign-in attempts. Try again in 15 minutes.' });
+    return;
+  }
+  const attempts = previous && previous.resetAt > now
+    ? previous
+    : { count: 0, resetAt: now + 15 * 60 * 1000 };
+  attempts.count += 1;
+  phonePinAttempts.set(attemptKey, attempts);
+
+  try {
+    const account = await getUserByPhone(phoneNumber);
+    const [salt, expectedHex] = account?.pinHash?.split(':') ?? [];
+    if (!account || !salt || !expectedHex) {
+      res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
+      return;
+    }
+    const actual = scryptSync(pin, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
+      return;
+    }
+    phonePinAttempts.delete(attemptKey);
+    const user = await issuePhoneSession(req, res, {
+      uid: account.uid,
+      email: account.email,
+      displayName: account.displayName,
+      phoneNumber,
+    });
+    res.json({ user });
+  } catch (error) {
+    console.error('Phone/PIN sign-in failed:', error);
+    res.status(500).json({ error: 'Phone sign-in is temporarily unavailable.' });
   }
 });
 
@@ -1215,8 +1337,9 @@ async function startServer() {
     });
   }
 
-  app.listen(3000, '0.0.0.0', () => {
-    console.log('CareGrid Health server listening on http://0.0.0.0:3000');
+  const port = Number(process.env['PORT'] || 3000);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`CareGrid Health server listening on port ${port}`);
   });
 }
 
