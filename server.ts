@@ -316,7 +316,8 @@ app.post('/api/auth/phone-pin/set', requireAuth, async (req: AuthRequest, res) =
     const hash = scryptSync(pin, salt, 64).toString('hex');
     await getOrCreateUser(req.user!.uid, req.user!.email ?? '', displayName);
     await setUserPhonePin(req.user!.uid, phoneNumber, salt + ':' + hash);
-    res.json({ ok: true });
+    const customToken = await adminAuth.createCustomToken(req.user!.uid, { phone_verified: true });
+    res.json({ ok: true, token: customToken });
   } catch (error) {
     console.error('Phone/PIN registration failed:', error);
     res.status(500).json({ error: 'Unable to save phone account credentials.' });
