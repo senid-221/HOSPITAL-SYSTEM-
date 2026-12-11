@@ -25,8 +25,8 @@ export const requireAuth = async (
 
   try {
     req.user = await adminAuth.verifyIdToken(token);
-    if (req.user.email_verified !== true) {
-      res.status(403).json({ error: 'Please verify your email address before accessing the hospital workspace.' });
+    if (req.user.email_verified !== true && !req.user.phone_number) {
+      res.status(403).json({ error: 'Please verify your email address or phone number before accessing the hospital workspace.' });
       return;
     }
     next();
