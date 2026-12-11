@@ -699,13 +699,9 @@ function HospitalPlatform() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => void handleGoogleSignIn()}
-            className="w-full px-4 py-3 text-sm font-medium text-white bg-[var(--cg-primary)] hover:bg-[var(--cg-primary-hover)] rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
-          >
-            <LogIn className="w-4 h-4" aria-hidden="true" />
-            <span>Sign in with Google</span>
+          <button type="button" onClick={() => void handleGoogleSignIn()}
+            className="w-full px-4 py-3 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl inline-flex items-center justify-center gap-2 transition-colors">
+            <LogIn className="w-4 h-4" aria-hidden="true" /><span>Continue with Google</span>
           </button>
         </div>
       </div>

@@ -1112,4 +1112,8 @@ async function startServer() {
   });
 }
 
-void startServer();
+export default app;
+
+if (!process.env['VERCEL']) {
+  void startServer();
+}

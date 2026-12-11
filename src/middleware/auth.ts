@@ -13,7 +13,7 @@ export const requireAuth = async (
 ): Promise<void> => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Google sign-in token is missing.' });
+    res.status(401).json({ error: 'Unauthorized: Sign-in token is missing.' });
     return;
   }
 
@@ -25,6 +25,10 @@ export const requireAuth = async (
 
   try {
     req.user = await adminAuth.verifyIdToken(token);
+    if (req.user.email_verified !== true) {
+      res.status(403).json({ error: 'Please verify your email address before accessing the hospital workspace.' });
+      return;
+    }
     next();
     return;
   } catch (error) {
