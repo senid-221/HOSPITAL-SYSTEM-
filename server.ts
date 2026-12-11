@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import * as dotenv from 'dotenv';
 import express from 'express';
 import fs from 'fs';
@@ -9,6 +10,8 @@ import {
   findCbhiHouseholdByHeadNid,
   getMutuelSubmissionByIdDb,
   getOrCreateUser,
+  getUserByPhone,
+  setUserPhonePin,
   getPatientNotesDb,
   getWorkspaceForUser,
   insertAiTriageSessionDb,
@@ -245,6 +248,59 @@ async function resolveIdentityAndCbhi(
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'caregrid-health' });
+});
+
+
+app.post('/api/auth/phone-pin/login', async (req, res) => {
+  const phoneNumber = String(req.body?.phoneNumber ?? '').trim();
+  const pin = String(req.body?.pin ?? '');
+  if (!/^\\+[1-9]\\d{7,14}$/.test(phoneNumber) || !/^\\d{4,8}$/.test(pin)) {
+    res.status(400).json({ error: 'Enter a valid international phone number and a 4–8 digit PIN.' });
+    return;
+  }
+  try {
+    const account = await getUserByPhone(phoneNumber);
+    if (!account?.pinHash) {
+      res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
+      return;
+    }
+    const [salt, expectedHex] = account.pinHash.split(':');
+    if (!salt || !expectedHex) {
+      res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
+      return;
+    }
+    const actual = scryptSync(pin, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
+      return;
+    }
+    const customToken = await adminAuth.createCustomToken(account.uid);
+    res.json({ token: customToken });
+  } catch (error) {
+    console.error('Phone/PIN sign-in failed:', error);
+    res.status(500).json({ error: 'Phone sign-in is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/auth/phone-pin/set', requireAuth, async (req: AuthRequest, res) => {
+  const phoneNumber = req.user?.phone_number;
+  const pin = String(req.body?.pin ?? '');
+  const displayName = String(req.body?.displayName ?? 'Clinician').trim().slice(0, 100) || 'Clinician';
+  if (!phoneNumber || !/^\\d{4,8}$/.test(pin)) {
+    res.status(400).json({ error: 'A verified phone number and a 4–8 digit PIN are required.' });
+    return;
+  }
+  try {
+    const salt = randomBytes(16).toString('hex');
+    const hash = scryptSync(pin, salt, 64).toString('hex');
+    await getOrCreateUser(req.user!.uid, req.user!.email ?? '', displayName);
+    await setUserPhonePin(req.user!.uid, phoneNumber, salt + ':' + hash);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Phone/PIN registration failed:', error);
+    res.status(500).json({ error: 'Unable to save phone account credentials.' });
+  }
 });
 
 app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res) => {
