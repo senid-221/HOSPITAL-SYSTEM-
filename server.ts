@@ -378,7 +378,7 @@ app.post('/api/auth/phone-pin/register', async (req, res) => {
   const idToken = authorization.slice('Bearer '.length).trim();
   const pin = String(req.body?.pin ?? '');
   const displayName = String(req.body?.displayName ?? 'Clinician').trim().slice(0, 100) || 'Clinician';
-  if (!/^\\d{6,8}$/.test(pin)) {
+  if (!/^\d{6,8}$/.test(pin)) {
     res.status(400).json({ error: 'PIN must contain 6 to 8 digits.' });
     return;
   }
@@ -386,7 +386,7 @@ app.post('/api/auth/phone-pin/register', async (req, res) => {
     const decoded = await firebaseAdminAuth.verifyIdToken(idToken);
     const phoneNumber = decoded.phone_number;
     const provider = decoded.firebase?.sign_in_provider;
-    if (typeof phoneNumber !== 'string' || provider !== 'phone' || !/^\\+[1-9]\\d{7,14}$/.test(phoneNumber)) {
+    if (typeof phoneNumber !== 'string' || provider !== 'phone' || !/^\+[1-9]\d{7,14}$/.test(phoneNumber)) {
       res.status(403).json({ error: 'A verified Firebase phone number is required.' });
       return;
     }
@@ -415,7 +415,7 @@ app.post('/api/auth/phone-pin/register', async (req, res) => {
 app.post('/api/auth/phone-pin/login', async (req, res) => {
   const phoneNumber = String(req.body?.phoneNumber ?? '').trim();
   const pin = String(req.body?.pin ?? '');
-  if (!/^\\+[1-9]\\d{7,14}$/.test(phoneNumber) || !/^\\d{6,8}$/.test(pin)) {
+  if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber) || !/^\d{6,8}$/.test(pin)) {
     res.status(400).json({ error: 'Enter a valid international phone number and a 6–8 digit PIN.' });
     return;
   }
