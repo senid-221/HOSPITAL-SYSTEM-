@@ -246,6 +246,7 @@ function HospitalPlatform() {
     await logOut();
     setSelectedPatientId(null);
     setWorkspace(EMPTY_WORKSPACE);
+    setUser(null);
   };
 
   const navigateToPath = (path: string, view?: ActiveView) => {
