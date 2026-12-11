@@ -22,7 +22,7 @@ import { AppointmentsView } from './components/AppointmentsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MituelCenterView } from './components/MituelCenterView';
 import { MutuellePortalPage } from './components/MutuellePortalPage';
-import { OverviewView } from './components/OverviewView';
+import { OverviewView } from './components/OverviewView';\nimport { AdditionalModulesView } from './components/AdditionalModulesView';
 import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
 import { StaffView } from './components/StaffView';
@@ -91,7 +91,7 @@ const NAV_ITEMS: Array<{
   { id: 'wards', label: 'Wards & Beds', icon: BedDouble },
   { id: 'appointments', label: 'Appointments', icon: Calendar },
   { id: 'staff', label: 'Staff Roster', icon: Stethoscope },
-  { id: 'mituel', label: 'Mutuelle Center', icon: ShieldCheck },
+  { id: 'mituel', label: 'Mutuelle Center', icon: ShieldCheck },\n  { id: 'laboratory', label: 'Laboratory', icon: FlaskConical },\n  { id: 'pharmacy', label: 'Pharmacy', icon: Pill },\n  { id: 'visits', label: 'Patient Visits', icon: CalendarDays },\n  { id: 'records', label: 'Medical Records', icon: FileText },\n  { id: 'reports', label: 'Reports & Analytics', icon: ChartNoAxesCombined },\n  { id: 'notifications', label: 'Notifications', icon: Bell },\n  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 const VIEW_TITLES: Record<ActiveView, { section: string; subtitle: string }> = {
