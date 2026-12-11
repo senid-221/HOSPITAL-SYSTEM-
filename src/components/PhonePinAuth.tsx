@@ -63,6 +63,7 @@ export function PhonePinAuth({ onRegistrationStart, onRegistrationComplete }: Pr
     setBusy(true);
     try {
       await signInWithPhonePin(phone.trim(), pin);
+      onRegistrationComplete();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kwinjira byanze.');
     } finally {
