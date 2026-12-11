@@ -1,4 +1,4 @@
-import { authFetch } from '../lib/firebase';
+import { authFetch } from '../lib/auth';
 import type {
   AiTriageSession,
   Appointment,
