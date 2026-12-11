@@ -91,22 +91,23 @@ const EMPTY_WORKSPACE: WorkspaceSnapshot = {
 const NAV_ITEMS: Array<{
   id: ActiveView;
   label: string;
+  section: 'Main' | 'Healthcare' | 'Management';
   icon: typeof LayoutDashboard;
 }> = [
-  { id: 'overview', label: 'Clinical Overview', icon: LayoutDashboard },
-  { id: 'triage', label: 'AI Triage & Call', icon: Sparkles },
-  { id: 'patients', label: 'Patients & EHR', icon: Users },
-  { id: 'wards', label: 'Wards & Beds', icon: BedDouble },
-  { id: 'appointments', label: 'Appointments', icon: Calendar },
-  { id: 'staff', label: 'Staff Roster', icon: Stethoscope },
-  { id: 'mituel', label: 'Mutuelle Center', icon: ShieldCheck },
-  { id: 'laboratory', label: 'Laboratory', icon: FlaskConical },
-  { id: 'pharmacy', label: 'Pharmacy', icon: Pill },
-  { id: 'visits', label: 'Patient Visits', icon: CalendarDays },
-  { id: 'records', label: 'Medical Records', icon: FileText },
-  { id: 'reports', label: 'Reports & Analytics', icon: ChartNoAxesCombined },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'overview', label: 'Clinical Overview', section: 'Main', icon: LayoutDashboard },
+  { id: 'triage', label: 'AI Triage & Call', section: 'Healthcare', icon: Sparkles },
+  { id: 'patients', label: 'Patients & EHR', section: 'Healthcare', icon: Users },
+  { id: 'wards', label: 'Wards & Beds', section: 'Healthcare', icon: BedDouble },
+  { id: 'appointments', label: 'Appointments', section: 'Healthcare', icon: Calendar },
+  { id: 'visits', label: 'Patient Visits', section: 'Healthcare', icon: CalendarDays },
+  { id: 'laboratory', label: 'Laboratory', section: 'Healthcare', icon: FlaskConical },
+  { id: 'pharmacy', label: 'Pharmacy', section: 'Healthcare', icon: Pill },
+  { id: 'records', label: 'Medical Records', section: 'Healthcare', icon: FileText },
+  { id: 'staff', label: 'Staff Roster', section: 'Management', icon: Stethoscope },
+  { id: 'mituel', label: 'Mutuelle Center', section: 'Management', icon: ShieldCheck },
+  { id: 'reports', label: 'Reports & Analytics', section: 'Management', icon: ChartNoAxesCombined },
+  { id: 'notifications', label: 'Notifications', section: 'Management', icon: Bell },
+  { id: 'settings', label: 'Settings', section: 'Management', icon: Settings },
 ];
 
 const VIEW_TITLES: Record<ActiveView, { section: string; subtitle: string }> = {
@@ -772,27 +773,32 @@ function HospitalPlatform() {
           </button>
         </div>
 
-        <nav aria-label="Primary hospital modules" className="space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors duration-75 whitespace-nowrap ${
-                  active
-                    ? 'bg-[var(--cg-primary)] text-white'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav aria-label="Primary hospital modules" className="space-y-4">
+          {(['Main', 'Healthcare', 'Management'] as const).map((section) => (
+            <section key={section} className="space-y-1">
+              <h2 className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{section}</h2>
+              {NAV_ITEMS.filter((item) => item.section === section).map((item) => {
+                const Icon = item.icon;
+                const active = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavigate(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors duration-75 whitespace-nowrap ${
+                      active
+                        ? 'bg-[var(--cg-primary)] text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </section>
+          ))}
         </nav>
 
         <div className="pt-2 border-t border-slate-200">
