@@ -25,7 +25,10 @@ export const requireAuth = async (
 
   try {
     req.user = await adminAuth.verifyIdToken(token);
-    if (req.user.email_verified !== true && !req.user.phone_number && req.user.phone_verified !== true) {
+    const hasVerifiedEmail = req.user.email_verified === true;
+    const hasPhonePinSession = req.user.phone_verified === true;
+    const isPhonePinSetup = Boolean(req.user.phone_number) && req.path === '/api/auth/phone-pin/set';
+    if (!hasVerifiedEmail && !hasPhonePinSession && !isPhonePinSetup) {
       res.status(403).json({ error: 'Please verify your email address or phone number before accessing the hospital workspace.' });
       return;
     }
