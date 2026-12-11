@@ -729,3 +729,19 @@ export async function linkTriageSessionAppointmentDb(
     throw new Error('Failed to link phone consultation booking.', { cause: error });
   }
 }
+
+
+export async function setUserPhonePin(uid: string, phoneNumber: string, pinHash: string) {
+  const result = await db
+    .update(users)
+    .set({ phoneNumber, pinHash, updatedAt: new Date() })
+    .where(eq(users.uid, uid))
+    .returning();
+  if (!result[0]) throw new Error('User account could not be updated.');
+  return result[0];
+}
+
+export async function getUserByPhone(phoneNumber: string) {
+  const result = await db.select().from(users).where(eq(users.phoneNumber, phoneNumber)).limit(1);
+  return result[0] ?? null;
+}
