@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/hospital-auth-api-database
+      - 'feat/**'
   pull_request:
 
 jobs:
