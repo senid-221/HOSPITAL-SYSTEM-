@@ -226,6 +226,8 @@ export function validatePatientInput(input: {
   };
 }
 
+export const CALLBACK_PHONE_PATTERN = /^(\+?[0-9]{8,15}|07[2389][0-9]{7})$/;
+
 export function validateAppointmentInput(input: {
   patientName: string;
   clinicianName: string;
@@ -233,6 +235,8 @@ export function validateAppointmentInput(input: {
   scheduledTime: string;
   room: string;
   notes: string;
+  consultationMode?: string;
+  patientPhone?: string;
 }): ValidationResult {
   const errors: Record<string, string> = {};
   if (input.patientName.trim().length < 2 || input.patientName.trim().length > 100) {
@@ -248,15 +252,68 @@ export function validateAppointmentInput(input: {
     errors.scheduledTime = 'Time must follow HH:MM.';
   }
   if (input.room.trim().length < 1 || input.room.trim().length > 32) {
-    errors.room = 'Room or theatre identifier is required.';
+    errors.room = 'Room or teleconsultation line is required.';
   }
-  if (input.notes.length > 300) {
-    errors.notes = 'Clinical notes cannot exceed 300 characters.';
+  const cleanPhone = (input.patientPhone ?? '').replace(/\s+/g, '');
+  if (input.consultationMode === 'Phone Call' && !CALLBACK_PHONE_PATTERN.test(cleanPhone)) {
+    errors.patientPhone =
+      'Enter a valid patient callback phone number (e.g. 0788123456 or +250788123456).';
+  } else if (cleanPhone.length > 0 && !CALLBACK_PHONE_PATTERN.test(cleanPhone)) {
+    errors.patientPhone = 'Phone number must be 8 to 15 digits.';
+  }
+  if (input.notes.length > 500) {
+    errors.notes = 'Clinical notes cannot exceed 500 characters.';
   }
   return {
     valid: Object.keys(errors).length === 0,
     errors,
   };
+}
+
+export function validateSymptomIntakeInput(input: {
+  patientName: string;
+  patientAge: number;
+  symptomsText: string;
+  patientPhone?: string;
+}): ValidationResult {
+  const errors: Record<string, string> = {};
+  if (input.patientName.trim().length < 2 || input.patientName.trim().length > 100) {
+    errors.patientName = 'Patient name must be between 2 and 100 characters.';
+  }
+  if (!Number.isInteger(input.patientAge) || input.patientAge < 0 || input.patientAge > 130) {
+    errors.patientAge = 'Age must be a whole number between 0 and 130.';
+  }
+  if (input.symptomsText.trim().length < 8 || input.symptomsText.trim().length > 1500) {
+    errors.symptomsText = 'Describe symptoms clearly (8 to 1500 characters).';
+  }
+  const cleanPhone = (input.patientPhone ?? '').replace(/\s+/g, '');
+  if (cleanPhone.length > 0 && !CALLBACK_PHONE_PATTERN.test(cleanPhone)) {
+    errors.patientPhone =
+      'Callback phone must be a valid phone number (e.g. 0788123456).';
+  }
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function matchExpertClinicians(
+  staff: StaffMember[],
+  recommendedDepartment: Department,
+): StaffMember[] {
+  const shiftRank: Record<string, number> = {
+    'On Duty': 0,
+    'On Call': 1,
+    'In Surgery': 2,
+    'Off Duty': 3,
+  };
+  return [...staff].sort((a, b) => {
+    const deptDiff =
+      (a.department === recommendedDepartment ? 0 : 1) -
+      (b.department === recommendedDepartment ? 0 : 1);
+    if (deptDiff !== 0) return deptDiff;
+    return (shiftRank[a.shiftStatus] ?? 4) - (shiftRank[b.shiftStatus] ?? 4);
+  });
 }
 
 export function validateStaffInput(input: {
@@ -352,84 +409,60 @@ export function filterMutuelSubmissions(
   });
 }
 
-export interface AutoVerifyMutuelResult {
-  state: 'idle' | 'incomplete' | 'verified' | 'unverified' | 'invalid';
-  message: string;
-  coverageYear: string;
-  autoVerified: boolean;
-  digitsEntered: number;
-  matchedSector?: string;
-  matchedPhone?: string;
+export interface ParsedRwandaNid {
+  valid: boolean;
+  normalized: string;
+  birthYear: number | null;
+  gender: 'Male' | 'Female' | null;
+  reason?: string;
 }
 
-export function autoVerifyMutuelByHeadNid(
-  headNationalId: string,
-  existingSubmissions: MutuelSubmission[] = [],
-): AutoVerifyMutuelResult {
-  const clean = headNationalId.replace(/\s+/g, '');
-  if (!clean) {
+export function parseRwandaNationalId(rawNid: string): ParsedRwandaNid {
+  const normalized = rawNid.replace(/\s+/g, '');
+  if (!/^[0-9]+$/.test(normalized)) {
     return {
-      state: 'idle',
-      message: '',
-      coverageYear: '2026-2027',
-      autoVerified: false,
-      digitsEntered: 0,
+      valid: false,
+      normalized,
+      birthYear: null,
+      gender: null,
+      reason: 'National ID must contain digits only.',
     };
   }
-
-  if (!/^[0-9]+$/.test(clean)) {
+  if (!RWANDA_HEAD_NID_PATTERN.test(normalized)) {
     return {
-      state: 'invalid',
-      message: 'Indangamuntu igomba kuba imibare gusa (16).',
-      coverageYear: '2026-2027',
-      autoVerified: false,
-      digitsEntered: clean.length,
+      valid: false,
+      normalized,
+      birthYear: null,
+      gender: null,
+      reason: 'Rwanda National ID must start with 1 and contain exactly 16 digits.',
     };
   }
-
-  if (clean.length < 16) {
+  const birthYear = Number.parseInt(normalized.slice(1, 5), 10);
+  const currentYear = new Date().getFullYear();
+  if (Number.isNaN(birthYear) || birthYear < 1900 || birthYear > currentYear) {
     return {
-      state: 'incomplete',
-      message: `Auto verifying: imibare ${clean.length}/16`,
-      coverageYear: '2026-2027',
-      autoVerified: false,
-      digitsEntered: clean.length,
+      valid: false,
+      normalized,
+      birthYear: null,
+      gender: null,
+      reason: 'National ID contains an invalid birth year.',
     };
   }
-
-  if (!RWANDA_HEAD_NID_PATTERN.test(clean)) {
+  const genderDigit = normalized.charAt(5);
+  if (genderDigit !== '7' && genderDigit !== '8') {
     return {
-      state: 'invalid',
-      message: 'Indangamuntu y’uhagarariye urugo igomba gutangira na 1 ikagira imibare 16.',
-      coverageYear: '2026-2027',
-      autoVerified: false,
-      digitsEntered: clean.length,
+      valid: false,
+      normalized,
+      birthYear: null,
+      gender: null,
+      reason: 'National ID gender indicator digit must be 7 (Female) or 8 (Male).',
     };
   }
-
-  const existing = existingSubmissions.find(
-    (s) => s.nationalId.replace(/\s+/g, '') === clean,
-  );
-  if (existing && existing.status === 'Rejected') {
-    return {
-      state: 'unverified',
-      message: 'Auto-verify: Mutuelle ntiyemejwe (isaba gusuzumwa na Mituel Center).',
-      coverageYear: existing.coverageYear || '2026-2027',
-      autoVerified: false,
-      digitsEntered: clean.length,
-      matchedSector: existing.sector,
-      matchedPhone: existing.phoneNumber,
-    };
-  }
-
   return {
-    state: 'verified',
-    message: 'Auto-verified: Mutuelle y’uhagarariye urugo yishyuwe (CBHI 2026-2027).',
-    coverageYear: existing?.coverageYear || '2026-2027',
-    autoVerified: true,
-    digitsEntered: clean.length,
-    matchedSector: existing?.sector,
-    matchedPhone: existing?.phoneNumber,
+    valid: true,
+    normalized,
+    birthYear,
+    gender: genderDigit === '8' ? 'Male' : 'Female',
   };
 }
 
@@ -443,25 +476,25 @@ export function validateMutuelSubmissionInput(input: {
 }): ValidationResult {
   const errors: Record<string, string> = {};
   if (input.citizenName.trim().length < 2 || input.citizenName.trim().length > 100) {
-    errors.citizenName = 'Andika amazina yose (2-100 inyuguti).';
+    errors.citizenName = 'Full name must be between 2 and 100 characters.';
   }
   const cleanPatientNid = (input.patientNationalId ?? '').replace(/\s+/g, '');
   if (cleanPatientNid.length > 0 && !NID_PATTERN.test(cleanPatientNid)) {
-    errors.patientNationalId = 'Indangamuntu y’umurwayi igomba kuba imibare 8-20 cyangwa uyisige ubusa niba ari umwana.';
+    errors.patientNationalId = 'Patient National ID must be 8 to 20 digits, or leave blank for a child.';
   }
-  const cleanNid = input.nationalId.replace(/\s+/g, '');
-  if (!RWANDA_HEAD_NID_PATTERN.test(cleanNid)) {
-    errors.nationalId = 'Indangamuntu y’uhagarariye urugo igomba gutangira na 1 ikagira imibare 16 (urugero: 1199080012345678).';
+  const parsedHead = parseRwandaNationalId(input.nationalId);
+  if (!parsedHead.valid) {
+    errors.nationalId = parsedHead.reason || 'Household Head National ID must start with 1 and have 16 digits.';
   }
   const cleanPhone = input.phoneNumber.replace(/\s+/g, '');
   if (!RWANDA_PHONE_PATTERN.test(cleanPhone)) {
-    errors.phoneNumber = 'Nimero ya Mobile Money igomba gutangira na 078, 079, 072 cyangwa 073 (imibare 10).';
+    errors.phoneNumber = 'Mobile Money phone must be a 10-digit Rwanda number starting with 078, 079, 072, or 073.';
   }
   if (input.sector.trim().length < 2 || input.sector.trim().length > 80) {
-    errors.sector = 'Andika Akarere n’Umurenge (urugero: Gasabo · Kimironko).';
+    errors.sector = 'District and Sector are required (e.g. Gasabo - Kimironko).';
   }
   if (!Number.isInteger(input.householdSize) || input.householdSize < 1 || input.householdSize > 20) {
-    errors.householdSize = 'Umubare w’abagize umuryango ugomba kuba hagati ya 1 na 20.';
+    errors.householdSize = 'Household size must be between 1 and 20.';
   }
   return {
     valid: Object.keys(errors).length === 0,
@@ -485,7 +518,7 @@ export function buildMomoSmsMessage(
   paymentCode: string,
   feeAmountRwf: number = MUTUEL_FEE_RWF,
 ): string {
-  return `MoMo / CareGrid Mituel: Mutuelle yawe yemejwe (${citizenName.trim()}). Ishyura ${feeAmountRwf} RWF kuri *182*8*1*${paymentCode}*${feeAmountRwf}# cyangwa ukoreshe kode ${paymentCode} imanitse hanze.`;
+  return `MoMo / CareGrid Mutuelle: Coverage verified for ${citizenName.trim()}. Pay ${feeAmountRwf} RWF via *182*8*1*${paymentCode}*${feeAmountRwf}# or use posted payment code ${paymentCode}.`;
 }
 
 export function maskNationalId(nationalId: string): string {

@@ -17,7 +17,14 @@ export type BedStatus = 'Available' | 'Occupied' | 'Cleaning';
 
 export type BedAcuity = TriageLevel | 'None';
 
-export type AppointmentType = 'Consultation' | 'Follow-up' | 'Surgery' | 'Lab Review';
+export type AppointmentType =
+  | 'Consultation'
+  | 'Phone Consultation'
+  | 'Follow-up'
+  | 'Surgery'
+  | 'Lab Review';
+
+export type ConsultationMode = 'In-Person' | 'Phone Call';
 
 export type AppointmentStatus =
   | 'Scheduled'
@@ -80,6 +87,8 @@ export interface Appointment {
   ownerId: string;
   patientName: string;
   patientMrn: string;
+  patientPhone?: string;
+  consultationMode?: ConsultationMode;
   clinicianName: string;
   department: Department;
   appointmentType: AppointmentType;
@@ -130,6 +139,7 @@ export interface MutuelSubmission {
   householdSize: number;
   feeAmountRwf: number;
   autoVerified: boolean;
+  idVerificationSource: string;
   status: MutuelStatus;
   paymentCode: string;
   momoSmsText: string;
@@ -142,12 +152,66 @@ export interface MutuelSubmission {
   paidAt: string;
 }
 
+export interface CbhiHouseholdRecord {
+  id: number;
+  headNationalId: string;
+  headFullName: string;
+  sector: string;
+  phoneNumber: string;
+  coverageYear: string;
+  householdSize: number;
+  mutuelPaid: boolean;
+}
+
+export interface NationalIdVerificationResult {
+  idValid: boolean;
+  nationalId: string;
+  birthYear: number | null;
+  gender: 'Male' | 'Female' | null;
+  cbhiVerified: boolean;
+  verificationSource: string;
+  coverageYear: string;
+  householdSize: number | null;
+  matchedSector: string | null;
+  matchedPhone: string | null;
+  matchedHeadName: string | null;
+  message: string;
+}
+
+export type TriageUrgencyLevel =
+  | 'Emergency - Go to Hospital Immediately'
+  | 'Urgent - Same-Day Care'
+  | 'Teleconsultation Recommended'
+  | 'Self-Care & Monitor';
+
+export interface AiTriageSession {
+  id: string;
+  ownerId: string;
+  patientName: string;
+  patientAge: number;
+  patientSex: SexOption;
+  patientPhone: string;
+  symptomsText: string;
+  urgencyLevel: TriageUrgencyLevel;
+  shouldGoToHospital: boolean;
+  teleconsultEligible: boolean;
+  recommendedDepartment: Department;
+  recommendedSpecialistRole: string;
+  clinicalSummary: string;
+  possibleConditions: string[];
+  whatToDo: string[];
+  warningSigns: string[];
+  bookedAppointmentId: string;
+  createdAt: string;
+}
+
 export type ActiveView =
   | 'overview'
   | 'patients'
   | 'wards'
   | 'appointments'
   | 'staff'
+  | 'triage'
   | 'mituel';
 
 export interface ValidationResult {

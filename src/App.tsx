@@ -1,4 +1,4 @@
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Activity,
   BedDouble,
@@ -10,64 +10,75 @@ import {
   Menu,
   Plus,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   Users,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AdmitPatientModal } from './components/AdmitPatientModal';
+import { AiSymptomTriageView } from './components/AiSymptomTriageView';
 import { AppointmentsView } from './components/AppointmentsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MituelCenterView } from './components/MituelCenterView';
+import { MutuellePortalPage } from './components/MutuellePortalPage';
 import { OverviewView } from './components/OverviewView';
 import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
-import { RebeshaMituelPage } from './components/RebeshaMituelPage';
 import { StaffView } from './components/StaffView';
 import { WardsView } from './components/WardsView';
-import { SEED_OWNER_ID } from './data/seedData';
-import { auth, googleProvider } from './firebase';
+import { auth, logOut, signInWithGoogle } from './lib/firebase';
 import {
-  completeMutuelPaymentCloud,
-  createAppointmentCloud,
-  createMutuelSubmissionCloud,
-  createNoteCloud,
-  createPatientCloud,
-  createStaffCloud,
-  ensureCloudWorkspaceSeeded,
-  fetchCloudWorkspace,
-  fetchPatientNotesCloud,
-  loadLocalWorkspace,
-  rejectMutuelSubmissionCloud,
-  saveLocalWorkspace,
-  updateAppointmentStatusCloud,
-  updateBedCloud,
-  updatePatientStatusAndBedCloud,
-  updatePatientVitalsCloud,
-  updateStaffShiftCloud,
-  verifyMutuelSubmissionCloud,
+  analyzeSymptomsAiApi,
+  createAppointmentApi,
+  createPatientApi,
+  createPatientNoteApi,
+  createStaffApi,
+  createWardBedApi,
+  dischargePatientApi,
+  enrollCbhiHouseholdApi,
+  fetchPatientNotesApi,
+  fetchWorkspace,
+  payMutuelFeeApi,
+  rejectMutuelApi,
+  submitMutuelApi,
+  updateAppointmentStatusApi,
+  updatePatientVitalsApi,
+  updateStaffShiftApi,
+  updateWardBedApi,
+  verifyMutuelApi,
   type WorkspaceSnapshot,
-} from './services/hospitalStore';
+} from './services/apiClient';
 import type {
   ActiveView,
+  AiTriageSession,
   Appointment,
   AppointmentStatus,
   BedStatus,
-  ClinicalNote,
+  CbhiHouseholdRecord,
   Department,
   MutuelSubmission,
+  NationalIdVerificationResult,
   NoteType,
   Patient,
   PatientVitals,
+  SexOption,
   ShiftStatus,
   StaffMember,
   TriageLevel,
+  WardBed,
 } from './types/healthcare';
-import {
-  buildMomoSmsMessage,
-  generateMutuelPaymentCode,
-  MUTUEL_FEE_RWF,
-} from './utils/clinicalLogic';
+
+const EMPTY_WORKSPACE: WorkspaceSnapshot = {
+  patients: [],
+  beds: [],
+  appointments: [],
+  staff: [],
+  notesByPatient: {},
+  mutuelSubmissions: [],
+  cbhiRegistry: [],
+  aiTriageSessions: [],
+};
 
 const NAV_ITEMS: Array<{
   id: ActiveView;
@@ -75,17 +86,22 @@ const NAV_ITEMS: Array<{
   icon: typeof LayoutDashboard;
 }> = [
   { id: 'overview', label: 'Clinical Overview', icon: LayoutDashboard },
+  { id: 'triage', label: 'AI Triage & Call', icon: Sparkles },
   { id: 'patients', label: 'Patients & EHR', icon: Users },
   { id: 'wards', label: 'Wards & Beds', icon: BedDouble },
   { id: 'appointments', label: 'Appointments', icon: Calendar },
   { id: 'staff', label: 'Staff Roster', icon: Stethoscope },
-  { id: 'mituel', label: 'Mituel Center', icon: ShieldCheck },
+  { id: 'mituel', label: 'Mutuelle Center', icon: ShieldCheck },
 ];
 
 const VIEW_TITLES: Record<ActiveView, { section: string; subtitle: string }> = {
   overview: {
     section: 'Clinical Overview',
     subtitle: 'Hospital census, acute triage queue, and live ward occupancy',
+  },
+  triage: {
+    section: 'AI Triage & Phone Consult',
+    subtitle: 'Symptom guidance, hospital alerts, and specialist phone booking',
   },
   patients: {
     section: 'Patients & EHR Registry',
@@ -97,15 +113,16 @@ const VIEW_TITLES: Record<ActiveView, { section: string; subtitle: string }> = {
   },
   appointments: {
     section: 'Appointments & Theatre Schedule',
-    subtitle: 'Outpatient consultations, surgical bookings, and room flow',
+    subtitle: 'Outpatient visits, phone consultations, surgical bookings, and room flow',
   },
   staff: {
     section: 'Clinicians & Staff Roster',
     subtitle: 'Shift assignments, clinical specialties, and active patient load',
   },
   mituel: {
-    section: 'Mituel Center',
-    subtitle: 'Mutuelle payment verification, 250 RWF Mobile Money codes, and posted board',
+    section: 'Mutuelle Center',
+    subtitle:
+      'CBHI household registry, National ID verification, and 250 RWF Mobile Money clearance',
   },
 };
 
@@ -119,8 +136,9 @@ function HospitalPlatform() {
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(() => loadLocalWorkspace());
+  const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(EMPTY_WORKSPACE);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [admitModalOpen, setAdmitModalOpen] = useState(false);
 
@@ -133,16 +151,6 @@ function HospitalPlatform() {
   }, []);
 
   useEffect(() => {
-    const handleStorage = () => {
-      if (!user) {
-        setWorkspace(loadLocalWorkspace());
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, [user]);
-
-  useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
@@ -153,28 +161,25 @@ function HospitalPlatform() {
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
-      setWorkspace(loadLocalWorkspace());
+      setWorkspace(EMPTY_WORKSPACE);
       return;
     }
 
     let cancelled = false;
-    const syncCloud = async () => {
+    const syncWorkspace = async () => {
       setCloudLoading(true);
       setAuthError('');
       try {
-        await ensureCloudWorkspaceSeeded(
-          user.uid,
-          user.displayName || 'Clinician',
-          user.email || 'clinician@caregrid.health',
-        );
-        const cloudData = await fetchCloudWorkspace(user.uid);
+        const snapshot = await fetchWorkspace();
         if (!cancelled) {
-          setWorkspace(cloudData);
+          setWorkspace(snapshot);
         }
       } catch (err) {
         if (!cancelled) {
           setAuthError(
-            err instanceof Error ? err.message : 'Unable to load cloud workspace.',
+            err instanceof Error
+              ? err.message
+              : 'Unable to load PostgreSQL workspace.',
           );
         }
       } finally {
@@ -183,35 +188,36 @@ function HospitalPlatform() {
         }
       }
     };
-    void syncCloud();
+
+    void syncWorkspace();
     return () => {
       cancelled = true;
     };
   }, [authReady, user]);
 
-  // Persist local workspace whenever not signed in
-  useEffect(() => {
-    if (!user) {
-      saveLocalWorkspace(workspace);
-    }
-  }, [workspace, user]);
-
-  // Load notes lazily from Firestore when opening a patient chart while signed in
   useEffect(() => {
     if (!user || !selectedPatientId) return;
     if (workspace.notesByPatient[selectedPatientId]) return;
 
     let cancelled = false;
     const loadNotes = async () => {
-      const notes = await fetchPatientNotesCloud(user.uid, selectedPatientId);
-      if (!cancelled) {
-        setWorkspace((prev) => ({
-          ...prev,
-          notesByPatient: {
-            ...prev.notesByPatient,
-            [selectedPatientId]: notes,
-          },
-        }));
+      try {
+        const notes = await fetchPatientNotesApi(selectedPatientId);
+        if (!cancelled) {
+          setWorkspace((prev) => ({
+            ...prev,
+            notesByPatient: {
+              ...prev.notesByPatient,
+              [selectedPatientId]: notes,
+            },
+          }));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setActionError(
+            err instanceof Error ? err.message : 'Unable to load clinical notes.',
+          );
+        }
       }
     };
     void loadNotes();
@@ -223,7 +229,7 @@ function HospitalPlatform() {
   const handleGoogleSignIn = async () => {
     setAuthError('');
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithGoogle();
     } catch (err) {
       setAuthError(
         err instanceof Error ? err.message : 'Google sign-in was cancelled.',
@@ -232,8 +238,9 @@ function HospitalPlatform() {
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    await logOut();
     setSelectedPatientId(null);
+    setWorkspace(EMPTY_WORKSPACE);
   };
 
   const navigateToPath = (path: string, view?: ActiveView) => {
@@ -261,45 +268,25 @@ function HospitalPlatform() {
     patientInput: Omit<Patient, 'id' | 'ownerId'>,
     assignedBedId: string,
   ) => {
-    const id = `pat-${Date.now()}`;
-    const ownerId = user ? user.uid : SEED_OWNER_ID;
-    const newPatient: Patient = {
-      ...patientInput,
-      id,
-      ownerId,
-    };
-
+    setActionError('');
+    const created = await createPatientApi(patientInput, assignedBedId);
     setWorkspace((prev) => ({
       ...prev,
-      patients: [newPatient, ...prev.patients],
+      patients: [created, ...prev.patients],
       beds: assignedBedId
         ? prev.beds.map((b) =>
             b.id === assignedBedId
               ? {
                   ...b,
                   status: 'Occupied',
-                  patientId: id,
-                  patientName: newPatient.fullName,
-                  acuity: newPatient.triageLevel,
+                  patientId: created.id,
+                  patientName: created.fullName,
+                  acuity: created.triageLevel,
                 }
               : b,
           )
         : prev.beds,
     }));
-
-    if (user) {
-      await createPatientCloud(user.uid, newPatient);
-      if (assignedBedId) {
-        await updateBedCloud(
-          user.uid,
-          assignedBedId,
-          'Occupied',
-          id,
-          newPatient.fullName,
-          newPatient.triageLevel,
-        );
-      }
-    }
   };
 
   const handleUpdateVitals = async (
@@ -307,7 +294,9 @@ function HospitalPlatform() {
     vitals: PatientVitals,
     triageLevel: TriageLevel,
   ) => {
+    setActionError('');
     const targetBed = workspace.beds.find((b) => b.patientId === patientId);
+    await updatePatientVitalsApi(patientId, vitals, triageLevel, targetBed?.id);
     setWorkspace((prev) => ({
       ...prev,
       patients: prev.patients.map((p) =>
@@ -319,29 +308,42 @@ function HospitalPlatform() {
           )
         : prev.beds,
     }));
+  };
 
-    if (user) {
-      await updatePatientVitalsCloud(user.uid, patientId, vitals, triageLevel);
-      if (targetBed) {
-        await updateBedCloud(
-          user.uid,
-          targetBed.id,
-          targetBed.status,
-          targetBed.patientId,
-          targetBed.patientName,
-          triageLevel,
-        );
-      }
-    }
+  const handleAddBed = async (
+    bedCode: string,
+    department: Department,
+    wing: string,
+  ): Promise<WardBed> => {
+    setActionError('');
+    const created = await createWardBedApi(bedCode, department, wing);
+    setWorkspace((prev) => ({
+      ...prev,
+      beds: [...prev.beds, created].sort((a, b) =>
+        a.bedCode.localeCompare(b.bedCode),
+      ),
+    }));
+    return created;
   };
 
   const handleAssignBed = async (patientId: string, bedId: string) => {
+    setActionError('');
     const patient = workspace.patients.find((p) => p.id === patientId);
     const targetBed = workspace.beds.find((b) => b.id === bedId);
     if (!patient || !targetBed) return;
 
     const previousBed = workspace.beds.find((b) => b.patientId === patientId);
     const nextStatus = patient.status === 'Outpatient' ? 'Admitted' : patient.status;
+
+    await updateWardBedApi(bedId, {
+      status: 'Occupied',
+      patientId: patient.id,
+      patientName: patient.fullName,
+      acuity: patient.triageLevel,
+      patientStatus: nextStatus,
+      bedCode: targetBed.bedCode,
+      previousBedId: previousBed?.id,
+    });
 
     setWorkspace((prev) => ({
       ...prev,
@@ -372,37 +374,37 @@ function HospitalPlatform() {
         return b;
       }),
     }));
-
-    if (user) {
-      await updatePatientStatusAndBedCloud(
-        user.uid,
-        patientId,
-        nextStatus,
-        targetBed.bedCode,
-      );
-      if (previousBed && previousBed.id !== bedId) {
-        await updateBedCloud(user.uid, previousBed.id, 'Cleaning', '', '', 'None');
-      }
-      await updateBedCloud(
-        user.uid,
-        bedId,
-        'Occupied',
-        patient.id,
-        patient.fullName,
-        patient.triageLevel,
-      );
-    }
   };
 
   const handleReleaseBed = async (bedId: string) => {
+    setActionError('');
     const bed = workspace.beds.find((b) => b.id === bedId);
     if (!bed) return;
+
+    const assignedPatient = bed.patientId
+      ? workspace.patients.find((p) => p.id === bed.patientId)
+      : undefined;
+
+    await updateWardBedApi(bedId, {
+      status: 'Cleaning',
+      patientId: '',
+      patientName: '',
+      acuity: 'None',
+      releasedPatientId: assignedPatient?.id,
+      releasedPatientStatus: assignedPatient?.status,
+    });
 
     setWorkspace((prev) => ({
       ...prev,
       beds: prev.beds.map((b) =>
         b.id === bedId
-          ? { ...b, status: 'Cleaning', patientId: '', patientName: '', acuity: 'None' }
+          ? {
+              ...b,
+              status: 'Cleaning',
+              patientId: '',
+              patientName: '',
+              acuity: 'None',
+            }
           : b,
       ),
       patients: bed.patientId
@@ -411,19 +413,16 @@ function HospitalPlatform() {
           )
         : prev.patients,
     }));
-
-    if (user) {
-      await updateBedCloud(user.uid, bedId, 'Cleaning', '', '', 'None');
-      if (bed.patientId) {
-        const patient = workspace.patients.find((p) => p.id === bed.patientId);
-        if (patient) {
-          await updatePatientStatusAndBedCloud(user.uid, patient.id, patient.status, '');
-        }
-      }
-    }
   };
 
   const handleChangeBedStatus = async (bedId: string, status: BedStatus) => {
+    setActionError('');
+    await updateWardBedApi(bedId, {
+      status,
+      patientId: '',
+      patientName: '',
+      acuity: 'None',
+    });
     setWorkspace((prev) => ({
       ...prev,
       beds: prev.beds.map((b) =>
@@ -438,14 +437,12 @@ function HospitalPlatform() {
           : b,
       ),
     }));
-
-    if (user) {
-      await updateBedCloud(user.uid, bedId, status, '', '', 'None');
-    }
   };
 
   const handleDischargePatient = async (patientId: string) => {
+    setActionError('');
     const currentBed = workspace.beds.find((b) => b.patientId === patientId);
+    await dischargePatientApi(patientId, currentBed?.id);
     setWorkspace((prev) => ({
       ...prev,
       patients: prev.patients.map((p) =>
@@ -454,18 +451,17 @@ function HospitalPlatform() {
       beds: currentBed
         ? prev.beds.map((b) =>
             b.id === currentBed.id
-              ? { ...b, status: 'Cleaning', patientId: '', patientName: '', acuity: 'None' }
+              ? {
+                  ...b,
+                  status: 'Cleaning',
+                  patientId: '',
+                  patientName: '',
+                  acuity: 'None',
+                }
               : b,
           )
         : prev.beds,
     }));
-
-    if (user) {
-      await updatePatientStatusAndBedCloud(user.uid, patientId, 'Discharged', '');
-      if (currentBed) {
-        await updateBedCloud(user.uid, currentBed.id, 'Cleaning', '', '', 'None');
-      }
-    }
   };
 
   const handleAddNote = async (
@@ -474,94 +470,113 @@ function HospitalPlatform() {
     noteType: NoteType,
     content: string,
   ) => {
-    const note: ClinicalNote = {
-      id: `note-${Date.now()}`,
-      ownerId: user ? user.uid : SEED_OWNER_ID,
+    setActionError('');
+    const created = await createPatientNoteApi(
       patientId,
       authorName,
       noteType,
       content,
-      recordedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-    };
-
+    );
     setWorkspace((prev) => ({
       ...prev,
       notesByPatient: {
         ...prev.notesByPatient,
-        [patientId]: [note, ...(prev.notesByPatient[patientId] ?? [])],
+        [patientId]: [created, ...(prev.notesByPatient[patientId] ?? [])],
       },
     }));
+  };
 
-    if (user) {
-      await createNoteCloud(user.uid, note);
-    }
+  const handleAnalyzeSymptoms = async (input: {
+    patientName: string;
+    patientAge: number;
+    patientSex: SexOption;
+    patientPhone: string;
+    symptomsText: string;
+  }): Promise<AiTriageSession> => {
+    setActionError('');
+    const session = await analyzeSymptomsAiApi(input);
+    setWorkspace((prev) => ({
+      ...prev,
+      aiTriageSessions: [session, ...prev.aiTriageSessions],
+    }));
+    return session;
   };
 
   const handleCreateAppointment = async (
-    aptInput: Omit<Appointment, 'id' | 'ownerId'>,
+    aptInput: Omit<Appointment, 'id' | 'ownerId'> & { triageSessionId?: string },
   ) => {
-    const newApt: Appointment = {
-      ...aptInput,
-      id: `apt-${Date.now()}`,
-      ownerId: user ? user.uid : SEED_OWNER_ID,
-    };
-
+    setActionError('');
+    const created = await createAppointmentApi(aptInput);
     setWorkspace((prev) => ({
       ...prev,
-      appointments: [newApt, ...prev.appointments],
+      appointments: [created, ...prev.appointments],
+      aiTriageSessions: aptInput.triageSessionId
+        ? prev.aiTriageSessions.map((s) =>
+            s.id === aptInput.triageSessionId
+              ? { ...s, bookedAppointmentId: created.id }
+              : s,
+          )
+        : prev.aiTriageSessions,
     }));
-
-    if (user) {
-      await createAppointmentCloud(user.uid, newApt);
-    }
   };
 
   const handleUpdateAppointmentStatus = async (
     id: string,
     status: AppointmentStatus,
   ) => {
+    setActionError('');
+    await updateAppointmentStatusApi(id, status);
     setWorkspace((prev) => ({
       ...prev,
       appointments: prev.appointments.map((a) =>
         a.id === id ? { ...a, status } : a,
       ),
     }));
-
-    if (user) {
-      await updateAppointmentStatusCloud(user.uid, id, status);
-    }
   };
 
   const handleCreateStaff = async (
     memberInput: Omit<StaffMember, 'id' | 'ownerId'>,
   ) => {
-    const newMember: StaffMember = {
-      ...memberInput,
-      id: `staff-${Date.now()}`,
-      ownerId: user ? user.uid : SEED_OWNER_ID,
-    };
-
+    setActionError('');
+    const created = await createStaffApi(memberInput);
     setWorkspace((prev) => ({
       ...prev,
-      staff: [newMember, ...prev.staff],
+      staff: [created, ...prev.staff],
     }));
-
-    if (user) {
-      await createStaffCloud(user.uid, newMember);
-    }
   };
 
   const handleUpdateShift = async (id: string, shiftStatus: ShiftStatus) => {
+    setActionError('');
+    await updateStaffShiftApi(id, shiftStatus);
     setWorkspace((prev) => ({
       ...prev,
       staff: prev.staff.map((s) =>
         s.id === id ? { ...s, shiftStatus } : s,
       ),
     }));
+  };
 
-    if (user) {
-      await updateStaffShiftCloud(user.uid, id, shiftStatus);
-    }
+  const handleEnrollCbhiHousehold = async (input: {
+    headNationalId: string;
+    headFullName: string;
+    sector: string;
+    phoneNumber: string;
+    coverageYear: string;
+    householdSize: number;
+    mutuelPaid: boolean;
+  }): Promise<CbhiHouseholdRecord> => {
+    setActionError('');
+    const record = await enrollCbhiHouseholdApi(input);
+    setWorkspace((prev) => {
+      const exists = prev.cbhiRegistry.some((r) => r.id === record.id);
+      return {
+        ...prev,
+        cbhiRegistry: exists
+          ? prev.cbhiRegistry.map((r) => (r.id === record.id ? record : r))
+          : [record, ...prev.cbhiRegistry],
+      };
+    });
+    return record;
   };
 
   const handleSubmitMutuel = async (input: {
@@ -572,155 +587,141 @@ function HospitalPlatform() {
     sector: string;
     coverageYear: string;
     householdSize: number;
-    autoVerified: boolean;
-  }): Promise<MutuelSubmission> => {
-    const id = `mut-${Date.now()}`;
-    const ownerId = user ? user.uid : SEED_OWNER_ID;
-    const submittedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
-    const paymentCode = input.autoVerified
-      ? generateMutuelPaymentCode(id, input.nationalId)
-      : '';
-    const momoSmsText = input.autoVerified
-      ? buildMomoSmsMessage(input.citizenName, paymentCode, MUTUEL_FEE_RWF)
-      : '';
-
-    const submission: MutuelSubmission = {
-      id,
-      ownerId,
-      citizenName: input.citizenName,
-      patientNationalId: input.patientNationalId,
-      nationalId: input.nationalId,
-      phoneNumber: input.phoneNumber,
-      sector: input.sector,
-      coverageYear: input.coverageYear,
-      householdSize: input.householdSize,
-      feeAmountRwf: MUTUEL_FEE_RWF,
-      autoVerified: input.autoVerified,
-      status: input.autoVerified ? 'Verified - Awaiting 250 RWF' : 'Pending Verification',
-      paymentCode,
-      momoSmsText,
-      momoTxRef: '',
-      postedNotice: input.autoVerified,
-      verifiedBy: input.autoVerified ? 'Auto-Verify CBHI System' : '',
-      rejectionReason: '',
-      submittedAt,
-      verifiedAt: input.autoVerified ? submittedAt : '',
-      paidAt: '',
-    };
-
+  }): Promise<{
+    submission: MutuelSubmission;
+    verification: NationalIdVerificationResult;
+  }> => {
+    setActionError('');
+    const result = await submitMutuelApi(input);
     setWorkspace((prev) => ({
       ...prev,
-      mutuelSubmissions: [submission, ...prev.mutuelSubmissions],
+      mutuelSubmissions: [result.submission, ...prev.mutuelSubmissions],
     }));
-
-    if (user) {
-      await createMutuelSubmissionCloud(user.uid, submission);
-    }
-
-    return submission;
+    return result;
   };
 
   const handleVerifyMutuel = async (submissionId: string) => {
-    const target = workspace.mutuelSubmissions.find((m) => m.id === submissionId);
-    if (!target) return;
-
-    const paymentCode = generateMutuelPaymentCode(target.id, target.nationalId);
-    const momoSmsText = buildMomoSmsMessage(target.citizenName, paymentCode, target.feeAmountRwf);
-    const verifiedBy = user?.displayName || 'Mituel Center Desk';
-    const verifiedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
-
+    setActionError('');
+    const updated = await verifyMutuelApi(submissionId);
     setWorkspace((prev) => ({
       ...prev,
       mutuelSubmissions: prev.mutuelSubmissions.map((m) =>
         m.id === submissionId
           ? {
               ...m,
-              status: 'Verified - Awaiting 250 RWF',
-              paymentCode,
-              momoSmsText,
+              status: updated.status,
+              paymentCode: updated.paymentCode,
+              momoSmsText: updated.momoSmsText,
               postedNotice: true,
-              verifiedBy,
-              verifiedAt,
+              verifiedBy: updated.verifiedBy,
+              verifiedAt: updated.verifiedAt,
             }
           : m,
       ),
     }));
-
-    if (user) {
-      await verifyMutuelSubmissionCloud(
-        user.uid,
-        submissionId,
-        paymentCode,
-        momoSmsText,
-        verifiedBy,
-        verifiedAt,
-      );
-    }
   };
 
   const handleRejectMutuel = async (submissionId: string, reason: string) => {
-    const verifiedBy = user?.displayName || 'Mituel Center Desk';
-    const verifiedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
-
+    setActionError('');
+    const updated = await rejectMutuelApi(submissionId, reason);
     setWorkspace((prev) => ({
       ...prev,
       mutuelSubmissions: prev.mutuelSubmissions.map((m) =>
         m.id === submissionId
           ? {
               ...m,
-              status: 'Rejected',
-              rejectionReason: reason,
-              verifiedBy,
-              verifiedAt,
+              status: updated.status,
+              rejectionReason: updated.rejectionReason,
+              verifiedBy: updated.verifiedBy,
+              verifiedAt: updated.verifiedAt,
             }
           : m,
       ),
     }));
-
-    if (user) {
-      await rejectMutuelSubmissionCloud(
-        user.uid,
-        submissionId,
-        reason,
-        verifiedBy,
-        verifiedAt,
-      );
-    }
   };
 
-  const handleComplete250Payment = async (submissionId: string) => {
-    const momoTxRef = `MOMO-TX-${String(Date.now()).slice(-6)}`;
-    const paidAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
-
+  const handleComplete250Payment = async (
+    submissionId: string,
+    paymentCode?: string,
+    officerOverride?: boolean,
+  ) => {
+    setActionError('');
+    const updated = await payMutuelFeeApi(
+      submissionId,
+      paymentCode,
+      officerOverride,
+    );
     setWorkspace((prev) => ({
       ...prev,
       mutuelSubmissions: prev.mutuelSubmissions.map((m) =>
         m.id === submissionId
           ? {
               ...m,
-              status: 'Paid & Cleared',
-              momoTxRef,
-              paidAt,
+              status: updated.status,
+              momoTxRef: updated.momoTxRef,
+              paidAt: updated.paidAt,
             }
           : m,
       ),
     }));
-
-    if (user) {
-      await completeMutuelPaymentCloud(user.uid, submissionId, momoTxRef, paidAt);
-    }
   };
 
-  const isRebeshaRoute = currentPath.toLowerCase() === '/rebeshamituel';
-
-  if (isRebeshaRoute) {
+  if (!authReady) {
     return (
-      <RebeshaMituelPage
+      <div className="min-h-screen bg-[var(--cg-surface)] flex items-center justify-center p-6">
+        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 text-sm text-slate-600">
+          Verifying Google Cloud session...
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[var(--cg-surface)] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 space-y-6">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 font-display">
+              <Activity className="w-6 h-6 text-[var(--cg-primary)]" aria-hidden="true" />
+              <span>CareGrid Health</span>
+            </div>
+            <h1 className="text-xl font-semibold text-slate-900">
+              Sign in to Hospital Operations
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Authenticate with your Google Cloud account to access patient EHR records, ward capacity, National ID verification, and the Mutuelle Center in PostgreSQL.
+            </p>
+          </div>
+
+          {authError && (
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-[var(--cg-error)]">
+              {authError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void handleGoogleSignIn()}
+            className="w-full px-4 py-3 text-sm font-medium text-white bg-[var(--cg-primary)] hover:bg-[var(--cg-primary-hover)] rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <LogIn className="w-4 h-4" aria-hidden="true" />
+            <span>Sign in with Google</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isMutuellePortalRoute = currentPath.toLowerCase() === '/mutuelle-portal';
+
+  if (isMutuellePortalRoute) {
+    return (
+      <MutuellePortalPage
         submissions={workspace.mutuelSubmissions}
         onSubmitMutuel={handleSubmitMutuel}
         onComplete250Payment={handleComplete250Payment}
         onNavigateDashboard={() => navigateToPath('/', 'overview')}
-        onOpenMituelCenter={() => navigateToPath('/', 'mituel')}
+        onOpenMutuelleCenter={() => navigateToPath('/', 'mituel')}
       />
     );
   }
@@ -772,54 +773,35 @@ function HospitalPlatform() {
 
         <div className="pt-2 border-t border-slate-200">
           <a
-            href="/rebeshaMituel"
+            href="/mutuelle-portal"
             onClick={(e) => {
               e.preventDefault();
-              navigateToPath('/rebeshaMituel');
+              navigateToPath('/mutuelle-portal');
             }}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
           >
-            <span>/rebeshaMituel Portal</span>
+            <span>/mutuelle-portal</span>
             <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </a>
         </div>
       </div>
 
-      {/* Account & Cloud Sync Footer */}
+      {/* Authenticated Google Cloud User Footer */}
       <div className="border-t border-slate-200 pt-4 space-y-3">
-        {user ? (
-          <div className="space-y-2 px-1">
-            <div className="text-xs font-medium text-slate-900 truncate">
-              {user.displayName || 'Clinician Account'}
-            </div>
-            <div className="text-xs text-slate-500 truncate">{user.email}</div>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
+        <div className="space-y-2 px-1">
+          <div className="text-xs font-medium text-slate-900 truncate">
+            {user.displayName || 'Clinician Account'}
           </div>
-        ) : (
-          <div className="space-y-2 px-1">
-            <div className="text-xs font-medium text-slate-800">
-              Local Clinical Sandbox
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Sign in with Google to sync patient and ward data to Firestore.
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleGoogleSignIn()}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-800 border border-slate-300 bg-white hover:bg-slate-50 rounded-lg transition-colors"
-            >
-              <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Sign in with Google</span>
-            </button>
-          </div>
-        )}
+          <div className="text-xs text-slate-500 truncate">{user.email}</div>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
+        </div>
         {authError && (
           <p className="text-xs text-[var(--cg-error)] px-1">{authError}</p>
         )}
@@ -882,7 +864,20 @@ function HospitalPlatform() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto space-y-4">
+          {actionError && (
+            <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs font-medium text-[var(--cg-error)]">
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError('')}
+                className="text-slate-500 hover:text-slate-900"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {cloudLoading ? (
             <div className="space-y-4" aria-label="Loading clinical workspace">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -905,7 +900,19 @@ function HospitalPlatform() {
                   staff={workspace.staff}
                   onSelectPatient={(p) => setSelectedPatientId(p.id)}
                   onNavigate={handleNavigate}
-                  onAdvanceAppointment={handleUpdateAppointmentStatus}
+                  onAdvanceAppointment={(id, st) =>
+                    void handleUpdateAppointmentStatus(id, st)
+                  }
+                />
+              )}
+
+              {activeView === 'triage' && (
+                <AiSymptomTriageView
+                  sessions={workspace.aiTriageSessions}
+                  staff={workspace.staff}
+                  onAnalyzeSymptoms={handleAnalyzeSymptoms}
+                  onBookPhoneConsultation={handleCreateAppointment}
+                  onNavigateAppointments={() => handleNavigate('appointments')}
                 />
               )}
 
@@ -926,6 +933,7 @@ function HospitalPlatform() {
                   onAssignBed={handleAssignBed}
                   onReleaseBed={handleReleaseBed}
                   onChangeBedStatus={handleChangeBedStatus}
+                  onAddBed={handleAddBed}
                 />
               )}
 
@@ -951,10 +959,14 @@ function HospitalPlatform() {
               {activeView === 'mituel' && (
                 <MituelCenterView
                   submissions={workspace.mutuelSubmissions}
+                  cbhiRegistry={workspace.cbhiRegistry}
                   onVerifySubmission={handleVerifyMutuel}
                   onRejectSubmission={handleRejectMutuel}
-                  onMarkPaidCleared={handleComplete250Payment}
-                  onOpenPublicPortal={() => navigateToPath('/rebeshaMituel')}
+                  onMarkPaidCleared={(id) =>
+                    handleComplete250Payment(id, undefined, true)
+                  }
+                  onEnrollCbhiHousehold={handleEnrollCbhiHousehold}
+                  onOpenPublicPortal={() => navigateToPath('/mutuelle-portal')}
                 />
               )}
             </>

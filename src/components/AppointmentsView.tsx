@@ -1,9 +1,10 @@
-import { Plus, Search, X } from 'lucide-react';
+import { PhoneCall, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import type {
   Appointment,
   AppointmentStatus,
   AppointmentType,
+  ConsultationMode,
   Department,
   Patient,
   StaffMember,
@@ -47,9 +48,15 @@ export function AppointmentsView({
 
   const [patientName, setPatientName] = useState('');
   const [patientMrn, setPatientMrn] = useState('');
-  const [clinicianName, setClinicianName] = useState(staff[0]?.fullName ?? 'Dr. Elena Vance');
+  const [patientPhone, setPatientPhone] = useState('');
+  const [consultationMode, setConsultationMode] =
+    useState<ConsultationMode>('In-Person');
+  const [clinicianName, setClinicianName] = useState(
+    staff[0]?.fullName ?? 'Dr. Elena Vance',
+  );
   const [department, setDepartment] = useState<Department>('Cardiology');
-  const [appointmentType, setAppointmentType] = useState<AppointmentType>('Consultation');
+  const [appointmentType, setAppointmentType] =
+    useState<AppointmentType>('Consultation');
   const [scheduledDate, setScheduledDate] = useState('2026-12-11');
   const [scheduledTime, setScheduledTime] = useState('14:30');
   const [room, setRoom] = useState('Suite 204');
@@ -61,6 +68,8 @@ export function AppointmentsView({
   const openModal = () => {
     setPatientName('');
     setPatientMrn('');
+    setPatientPhone('');
+    setConsultationMode('In-Person');
     setClinicianName(staff[0]?.fullName ?? 'Dr. Elena Vance');
     setDepartment('Cardiology');
     setAppointmentType('Consultation');
@@ -81,6 +90,8 @@ export function AppointmentsView({
       scheduledTime,
       room,
       notes,
+      consultationMode,
+      patientPhone,
     });
     if (!validation.valid) {
       setErrors(validation.errors);
@@ -94,6 +105,8 @@ export function AppointmentsView({
     await onCreateAppointment({
       patientName: patientName.trim(),
       patientMrn: patientMrn.trim() || matchedPatient?.mrn || '',
+      patientPhone: patientPhone.replace(/\s+/g, ''),
+      consultationMode,
       clinicianName: clinicianName.trim(),
       department,
       appointmentType,
@@ -202,8 +215,20 @@ export function AppointmentsView({
                       <div className="text-xs text-slate-500">{apt.department}</div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <div className="text-sm font-medium text-slate-900">{apt.appointmentType}</div>
-                      <div className="text-xs text-slate-500">{apt.room}</div>
+                      <div className="text-sm font-medium text-slate-900 inline-flex items-center gap-1.5">
+                        {apt.consultationMode === 'Phone Call' && (
+                          <PhoneCall
+                            className="w-3.5 h-3.5 text-[var(--cg-primary)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{apt.appointmentType}</span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {apt.consultationMode === 'Phone Call' && apt.patientPhone
+                          ? `Call ${apt.patientPhone} · ${apt.room}`
+                          : apt.room}
+                      </div>
                     </td>
                     <td className="py-3 px-4">
                       <AppointmentStatusLabel status={apt.status} />
@@ -369,10 +394,20 @@ export function AppointmentsView({
                   <select
                     id="apt-type"
                     value={appointmentType}
-                    onChange={(e) => setAppointmentType(e.target.value as AppointmentType)}
+                    onChange={(e) => {
+                      const nextType = e.target.value as AppointmentType;
+                      setAppointmentType(nextType);
+                      if (nextType === 'Phone Consultation') {
+                        setConsultationMode('Phone Call');
+                        setRoom('Teleconsultation Line');
+                      } else {
+                        setConsultationMode('In-Person');
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
                   >
                     <option value="Consultation">Consultation</option>
+                    <option value="Phone Consultation">Phone Consultation</option>
                     <option value="Follow-up">Follow-up</option>
                     <option value="Surgery">Surgery</option>
                     <option value="Lab Review">Lab Review</option>
@@ -412,20 +447,39 @@ export function AppointmentsView({
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="apt-room" className="block text-xs font-medium text-slate-700 mb-1">
-                  Room / Theatre *
-                </label>
-                <input
-                  id="apt-room"
-                  type="text"
-                  value={room}
-                  onChange={(e) => setRoom(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                />
-                {errors.room && (
-                  <p className="text-xs text-[var(--cg-error)] mt-1">{errors.room}</p>
-                )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="apt-room" className="block text-xs font-medium text-slate-700 mb-1">
+                    Room / Teleconsult Line *
+                  </label>
+                  <input
+                    id="apt-room"
+                    type="text"
+                    value={room}
+                    onChange={(e) => setRoom(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  />
+                  {errors.room && (
+                    <p className="text-xs text-[var(--cg-error)] mt-1">{errors.room}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="apt-phone" className="block text-xs font-medium text-slate-700 mb-1">
+                    Patient Phone {consultationMode === 'Phone Call' ? '*' : '(Optional)'}
+                  </label>
+                  <input
+                    id="apt-phone"
+                    type="tel"
+                    value={patientPhone}
+                    onChange={(e) => setPatientPhone(e.target.value)}
+                    placeholder="0788123456"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono-tabular"
+                  />
+                  {errors.patientPhone && (
+                    <p className="text-xs text-[var(--cg-error)] mt-1">{errors.patientPhone}</p>
+                  )}
+                </div>
               </div>
 
               <div>
