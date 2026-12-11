@@ -20,11 +20,15 @@ function getCredential() {
   });
 }
 
+const credential = getCredential();
+if (credential && credential.projectId !== firebaseConfig.projectId) {
+  throw new Error('Firebase service account project does not match firebase-applet-config.json.');
+}
 const app = getApps().length
   ? getApps()[0]!
   : initializeApp({
       projectId: firebaseConfig.projectId,
-      ...(getCredential() ? { credential: getCredential() } : {}),
+      ...(credential ? { credential } : {}),
     });
 
 export const firebaseAdminAuth = getAuth(app);
