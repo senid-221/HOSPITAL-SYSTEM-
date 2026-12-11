@@ -88,6 +88,7 @@ const EMPTY_WORKSPACE: WorkspaceSnapshot = {
   aiTriageSessions: [],
 };
 
+// Keep clinical workflows grouped separately from hospital administration tools.
 const NAV_ITEMS: Array<{
   id: ActiveView;
   label: string;
