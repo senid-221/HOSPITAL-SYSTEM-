@@ -135,7 +135,10 @@ function HospitalPlatform() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
-  const [authError, setAuthError] = useState('');\n  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');\n  const [authEmail, setAuthEmail] = useState('');\n  const [authPassword, setAuthPassword] = useState('');\n  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');\n  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(EMPTY_WORKSPACE);
