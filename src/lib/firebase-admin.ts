@@ -13,6 +13,9 @@ function getCredential() {
   if (!account.project_id || !account.client_email || !account.private_key) {
     throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is missing required service-account fields.');
   }
+  if (account.project_id !== firebaseConfig.projectId) {
+    throw new Error('Firebase service account project does not match firebase-applet-config.json.');
+  }
   return cert({
     projectId: account.project_id,
     clientEmail: account.client_email,
@@ -21,9 +24,6 @@ function getCredential() {
 }
 
 const credential = getCredential();
-if (credential && credential.projectId !== firebaseConfig.projectId) {
-  throw new Error('Firebase service account project does not match firebase-applet-config.json.');
-}
 const app = getApps().length
   ? getApps()[0]!
   : initializeApp({
