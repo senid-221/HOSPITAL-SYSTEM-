@@ -161,7 +161,7 @@ function HospitalPlatform() {
   }, []);
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || phoneRegistrationPending) return;
     if (!user) {
       setWorkspace(EMPTY_WORKSPACE);
       return;
@@ -195,7 +195,7 @@ function HospitalPlatform() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
+  }, [authReady, user, phoneRegistrationPending]);
 
   useEffect(() => {
     if (!user || !selectedPatientId) return;
