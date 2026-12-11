@@ -40,7 +40,7 @@ export function PhonePinAuth({ onRegistrationStart, onRegistrationComplete }: Pr
     setError('');
     setBusy(true);
     try {
-      if (!/^\d{4,8}$/.test(pin)) throw new Error('PIN igomba kuba imibare 4 kugeza kuri 8.');
+      if (!/^\d{6,8}$/.test(pin)) throw new Error('PIN igomba kuba imibare 6 kugeza kuri 8.');
       if (!/^\d{6}$/.test(code.trim())) throw new Error('Andika OTP y’imibare 6.');
       if (!confirmation) throw new Error('Banza usabe OTP.');
       await confirmation.confirm(code.trim());
@@ -98,7 +98,7 @@ export function PhonePinAuth({ onRegistrationStart, onRegistrationComplete }: Pr
           ) : (
             <>
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="OTP y’imibare 6" inputMode="numeric" autoComplete="one-time-code" className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-slate-400" />
-              <input value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Hitamo PIN (imibare 4–8)" type="password" inputMode="numeric" autoComplete="new-password" className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-slate-400" />
+              <input value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Hitamo PIN (imibare 6–8)" type="password" inputMode="numeric" autoComplete="new-password" className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-slate-400" />
               <button type="button" disabled={busy} onClick={() => void verifyAndRegister()} className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Birimo kugenzura...' : 'Emeza nimero kandi ubike PIN'}</button>
             </>
           )}
