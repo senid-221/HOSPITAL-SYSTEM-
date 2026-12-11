@@ -25,6 +25,7 @@ import { MutuellePortalPage } from './components/MutuellePortalPage';
 import { OverviewView } from './components/OverviewView';
 import { PatientDrawer } from './components/PatientDrawer';
 import { PatientsView } from './components/PatientsView';
+import { PhonePinAuth } from './components/PhonePinAuth';
 import { StaffView } from './components/StaffView';
 import { WardsView } from './components/WardsView';
 import { auth, logOut, signInWithGoogle } from './lib/firebase';
@@ -136,6 +137,7 @@ function HospitalPlatform() {
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [phoneRegistrationPending, setPhoneRegistrationPending] = useState(false);
   const [actionError, setActionError] = useState('');
 
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(EMPTY_WORKSPACE);
@@ -676,7 +678,7 @@ function HospitalPlatform() {
     );
   }
 
-  if (!user) {
+  if (!user || phoneRegistrationPending) {
     return (
       <div className="min-h-screen bg-[var(--cg-surface)] flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 space-y-6">
@@ -689,7 +691,7 @@ function HospitalPlatform() {
               Sign in to Hospital Operations
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Authenticate with your Google Cloud account to access patient EHR records, ward capacity, National ID verification, and the Mutuelle Center in PostgreSQL.
+              Choose Google Sign-In or verify your phone number and create a PIN to access hospital operations.
             </p>
           </div>
 
@@ -703,6 +705,11 @@ function HospitalPlatform() {
             className="w-full px-4 py-3 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl inline-flex items-center justify-center gap-2 transition-colors">
             <LogIn className="w-4 h-4" aria-hidden="true" /><span>Continue with Google</span>
           </button>
+
+          <PhonePinAuth
+            onRegistrationStart={() => setPhoneRegistrationPending(true)}
+            onRegistrationComplete={() => setPhoneRegistrationPending(false)}
+          />
         </div>
       </div>
     );
