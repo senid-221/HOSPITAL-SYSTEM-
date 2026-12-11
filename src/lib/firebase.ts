@@ -7,7 +7,14 @@ export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);\nexport const signInWithEmail = (email: string, password: string) => signInWithEmailAndPassword(auth, email, password);\nexport async function signUpWithEmail(email: string, password: string) {\n  const credential = await createUserWithEmailAndPassword(auth, email, password);\n  await sendEmailVerification(credential.user);\n  await signOut(auth);\n  return credential;\n}
+export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+export const signInWithEmail = (email: string, password: string) => signInWithEmailAndPassword(auth, email, password);
+export async function signUpWithEmail(email: string, password: string) {
+  const credential = await createUserWithEmailAndPassword(auth, email, password);
+  await sendEmailVerification(credential.user);
+  await signOut(auth);
+  return credential;
+}
 export const logOut = () => signOut(auth);
 
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
