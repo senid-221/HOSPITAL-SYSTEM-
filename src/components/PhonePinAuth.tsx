@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ConfirmationResult } from 'firebase/auth';
-import { auth, authFetch, RecaptchaVerifier, signInWithPhoneNumber, signInWithPhonePin } from '../lib/firebase';
+import { auth, authFetch, RecaptchaVerifier, signInWithCustomToken, signInWithPhoneNumber, signInWithPhonePin } from '../lib/firebase';
 
 type Props = { onRegistrationStart: () => void; onRegistrationComplete: () => void };
 
