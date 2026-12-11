@@ -1,0 +1,6 @@
+{
+  "name": "CareGrid Health",
+  "description": "Clinical operations and healthcare management platform for patient triage, ward bed capacity, appointments, and clinical staffing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

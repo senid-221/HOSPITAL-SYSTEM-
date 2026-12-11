@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  /* Clinical OKLCH palette anchored to the Hospital-Dashboard surface playground */
+  --cg-surface: oklch(98.46% 0.0017 247.84deg);
+  --cg-base: oklch(96.92% 0.0034 247.86deg);
+  --cg-card: #ffffff;
+  --cg-border: oklch(90.5% 0.006 247.84deg);
+  --cg-primary: oklch(37.17% 0.0392 257.29deg);
+  --cg-primary-hover: oklch(31.5% 0.042 257.29deg);
+  --cg-info: oklch(48% 0.135 241.46deg);
+  --cg-success: oklch(46% 0.115 163.53deg);
+  --cg-warning: oklch(49% 0.145 55deg);
+  --cg-error: oklch(49% 0.195 14.31deg);
+  --cg-ink: oklch(24% 0.02 257deg);
+  --cg-muted: oklch(48% 0.015 255deg);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--cg-surface);
+    color: var(--cg-ink);
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}

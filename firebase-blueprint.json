@@ -1,0 +1,548 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Clinician or hospital administrator workspace profile and seeding metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "seeded", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Patient EHR intake, triage acuity, vitals, and bed assignment record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mrn": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 16,
+          "pattern": "^MRN-[0-9]{4,8}$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "age": {
+          "type": "integer"
+        },
+        "sex": {
+          "type": "string",
+          "enum": ["Female", "Male", "Other"]
+        },
+        "bloodType": {
+          "type": "string",
+          "enum": ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"]
+        },
+        "department": {
+          "type": "string",
+          "enum": ["ICU", "Emergency", "Cardiology", "General Surgery", "Pediatrics"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Admitted", "Outpatient", "Emergency", "Discharged"]
+        },
+        "triageLevel": {
+          "type": "string",
+          "enum": ["Critical", "Urgent", "Observation", "Routine"]
+        },
+        "diagnosis": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "attendingPhysician": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "bedCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "vitals": {
+          "type": "object"
+        },
+        "allergies": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "admittedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "mrn",
+        "fullName",
+        "age",
+        "sex",
+        "bloodType",
+        "department",
+        "status",
+        "triageLevel",
+        "diagnosis",
+        "attendingPhysician",
+        "bedCode",
+        "vitals",
+        "allergies",
+        "admittedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WardBed": {
+      "title": "WardBed",
+      "description": "Hospital ward bed availability and patient assignment record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bedCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z]{2,4}-[0-9]{3}$"
+        },
+        "department": {
+          "type": "string",
+          "enum": ["ICU", "Emergency", "Cardiology", "General Surgery", "Pediatrics"]
+        },
+        "wing": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "Occupied", "Cleaning"]
+        },
+        "patientId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "patientName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "acuity": {
+          "type": "string",
+          "enum": ["Critical", "Urgent", "Observation", "Routine", "None"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "bedCode",
+        "department",
+        "wing",
+        "status",
+        "patientId",
+        "patientName",
+        "acuity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled clinical consultation, surgery, or follow-up slot.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "patientMrn": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "clinicianName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "enum": ["ICU", "Emergency", "Cardiology", "General Surgery", "Pediatrics"]
+        },
+        "appointmentType": {
+          "type": "string",
+          "enum": ["Consultation", "Follow-up", "Surgery", "Lab Review"]
+        },
+        "scheduledDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "scheduledTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 8,
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "room": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Scheduled", "Checked In", "In Consultation", "Completed", "Cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "patientName",
+        "patientMrn",
+        "clinicianName",
+        "department",
+        "appointmentType",
+        "scheduledDate",
+        "scheduledTime",
+        "room",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Hospital clinician, surgeon, or nursing staff directory entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Attending Physician", "Surgeon", "Resident", "Charge Nurse", "Nurse Practitioner"]
+        },
+        "department": {
+          "type": "string",
+          "enum": ["ICU", "Emergency", "Cardiology", "General Surgery", "Pediatrics"]
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "licenseCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "shiftStatus": {
+          "type": "string",
+          "enum": ["On Duty", "In Surgery", "On Call", "Off Duty"]
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "fullName",
+        "role",
+        "department",
+        "specialty",
+        "licenseCode",
+        "shiftStatus",
+        "extension",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClinicalNote": {
+      "title": "ClinicalNote",
+      "description": "Timestamped clinical progress, triage, medication, or discharge note for a patient.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "noteType": {
+          "type": "string",
+          "enum": ["Progress", "Triage", "Medication", "Discharge"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "recordedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "patientId", "authorName", "noteType", "content", "recordedAt", "createdAt"]
+    },
+    "MutuelSubmission": {
+      "title": "MutuelSubmission",
+      "description": "Citizen Mutuelle de Santé verification request from /rebeshaMituel, 250 RWF payment code, and Mobile Money clearance status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "citizenName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "patientNationalId": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "nationalId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]{8,20}$"
+        },
+        "phoneNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^07[2389][0-9]{7}$"
+        },
+        "sector": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "coverageYear": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "householdSize": {
+          "type": "integer"
+        },
+        "feeAmountRwf": {
+          "type": "integer"
+        },
+        "autoVerified": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending Verification", "Verified - Awaiting 250 RWF", "Paid & Cleared", "Rejected"]
+        },
+        "paymentCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "momoSmsText": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "momoTxRef": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "postedNotice": {
+          "type": "boolean"
+        },
+        "verifiedBy": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "submittedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "verifiedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "citizenName",
+        "patientNationalId",
+        "nationalId",
+        "phoneNumber",
+        "sector",
+        "coverageYear",
+        "householdSize",
+        "feeAmountRwf",
+        "autoVerified",
+        "status",
+        "paymentCode",
+        "momoSmsText",
+        "momoTxRef",
+        "postedNotice",
+        "verifiedBy",
+        "rejectionReason",
+        "submittedAt",
+        "verifiedAt",
+        "paidAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Authenticated clinician/admin workspace profile and seed status."
+    },
+    "/users/{userId}/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Patient EHR records owned by the workspace."
+    },
+    "/users/{userId}/patients/{patientId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/ClinicalNote" },
+      "description": "Clinical progress notes attached to a specific patient record."
+    },
+    "/users/{userId}/beds/{bedId}": {
+      "schema": { "$ref": "#/entities/WardBed" },
+      "description": "Hospital ward beds and occupancy states owned by the workspace."
+    },
+    "/users/{userId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled clinical consultations and procedures owned by the workspace."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Clinicians and nursing staff roster owned by the workspace."
+    },
+    "/users/{userId}/mutuel/{submissionId}": {
+      "schema": { "$ref": "#/entities/MutuelSubmission" },
+      "description": "Mutuelle de Santé verification submissions, 250 RWF MoMo payment codes, and posted board statuses."
+    }
+  }
+}
