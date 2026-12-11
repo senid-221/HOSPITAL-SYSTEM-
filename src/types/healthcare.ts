@@ -212,7 +212,14 @@ export type ActiveView =
   | 'appointments'
   | 'staff'
   | 'triage'
-  | 'mituel'\n  | 'laboratory'\n  | 'pharmacy'\n  | 'visits'\n  | 'records'\n  | 'reports'\n  | 'notifications'\n  | 'settings';
+  | 'mituel'
+  | 'laboratory'
+  | 'pharmacy'
+  | 'visits'
+  | 'records'
+  | 'reports'
+  | 'notifications'
+  | 'settings';
 
 export interface ValidationResult {
   valid: boolean;
