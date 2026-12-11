@@ -48,8 +48,9 @@ export function PhonePinAuth({ onRegistrationStart, onRegistrationComplete }: Pr
         method: 'POST',
         body: JSON.stringify({ pin, displayName: name }),
       });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(data.error || 'Ntibyashobotse kubika PIN.');
+      const data = (await response.json()) as { error?: string; token?: string };
+      if (!response.ok || !data.token) throw new Error(data.error || 'Ntibyashobotse kubika PIN.');
+      await signInWithCustomToken(auth, data.token);
       onRegistrationComplete();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kugenzura OTP byanze.');
