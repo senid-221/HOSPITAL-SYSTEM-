@@ -212,7 +212,7 @@ export type ActiveView =
   | 'appointments'
   | 'staff'
   | 'triage'
-  | 'mituel';
+  | 'mituel'\n  | 'laboratory'\n  | 'pharmacy'\n  | 'visits'\n  | 'records'\n  | 'reports'\n  | 'notifications'\n  | 'settings';
 
 export interface ValidationResult {
   valid: boolean;
