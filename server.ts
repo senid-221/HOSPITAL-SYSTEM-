@@ -86,6 +86,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
@@ -252,6 +253,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 
+const phonePinAttempts = new Map<string, { count: number; resetAt: number }>();
+
 app.post('/api/auth/phone-pin/login', async (req, res) => {
   const phoneNumber = String(req.body?.phoneNumber ?? '').trim();
   const pin = String(req.body?.pin ?? '');
@@ -259,6 +262,19 @@ app.post('/api/auth/phone-pin/login', async (req, res) => {
     res.status(400).json({ error: 'Enter a valid international phone number and a 4–8 digit PIN.' });
     return;
   }
+  const attemptKey = `${req.ip}:${phoneNumber}`;
+  const now = Date.now();
+  const previousAttempts = phonePinAttempts.get(attemptKey);
+  if (previousAttempts && previousAttempts.resetAt > now && previousAttempts.count >= 5) {
+    res.status(429).json({ error: 'Too many sign-in attempts. Try again in 15 minutes.' });
+    return;
+  }
+  const currentAttempts = previousAttempts && previousAttempts.resetAt > now
+    ? previousAttempts
+    : { count: 0, resetAt: now + 15 * 60 * 1000 };
+  currentAttempts.count += 1;
+  phonePinAttempts.set(attemptKey, currentAttempts);
+
   try {
     const account = await getUserByPhone(phoneNumber);
     if (!account?.pinHash) {
@@ -276,6 +292,7 @@ app.post('/api/auth/phone-pin/login', async (req, res) => {
       res.status(401).json({ error: 'Phone number or PIN is incorrect.' });
       return;
     }
+    phonePinAttempts.delete(attemptKey);
     const customToken = await adminAuth.createCustomToken(account.uid, { phone_verified: true });
     res.json({ token: customToken });
   } catch (error) {
@@ -289,7 +306,7 @@ app.post('/api/auth/phone-pin/set', requireAuth, async (req: AuthRequest, res) =
   const pin = String(req.body?.pin ?? '');
   const displayName = String(req.body?.displayName ?? 'Clinician').trim().slice(0, 100) || 'Clinician';
   if (!phoneNumber || !/^\d{4,8}$/.test(pin)) {
-    res.status(400).json({ error: 'A verified phone number and a 4–8 digit PIN are required.' });
+    res.status(400).json({ error: 'A verified phone number and a 6–8 digit PIN are required.' });
     return;
   }
   try {
