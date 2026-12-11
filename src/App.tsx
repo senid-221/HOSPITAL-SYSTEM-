@@ -672,7 +672,7 @@ function HospitalPlatform() {
     return (
       <div className="min-h-screen bg-[var(--cg-surface)] flex items-center justify-center p-6">
         <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 text-sm text-slate-600">
-          Verifying Google Cloud session...
+          Verifying sign-in session...
         </div>
       </div>
     );
