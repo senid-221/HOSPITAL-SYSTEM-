@@ -27,7 +27,7 @@ export const requireAuth = async (
 ): Promise<void> => {
   const token = readSessionCookie(req);
   if (!token) {
-    res.status(401).json({ error: 'Unauthorized: Google Sign-In is required.' });
+    res.status(401).json({ error: 'Unauthorized: Sign-in is required.' });
     return;
   }
 
@@ -38,7 +38,7 @@ export const requireAuth = async (
       algorithms: ['HS256'],
     });
     if (!payload.sub || typeof payload.email !== 'string' || typeof payload.name !== 'string') {
-      res.status(401).json({ error: 'Unauthorized: Invalid Google session.' });
+      res.status(401).json({ error: 'Unauthorized: Invalid session.' });
       return;
     }
     req.user = {
