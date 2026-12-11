@@ -13,6 +13,8 @@ export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').notNull().unique(),
   email: text('email').notNull(),
+  phoneNumber: text('phone_number').unique(),
+  pinHash: text('pin_hash'),
   displayName: text('display_name').notNull().default('Clinician'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
