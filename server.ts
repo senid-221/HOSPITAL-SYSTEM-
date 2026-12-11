@@ -2,6 +2,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import * as dotenv from 'dotenv';
 import express from 'express';
+import { adminAuth } from './src/lib/firebase-admin.ts';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
