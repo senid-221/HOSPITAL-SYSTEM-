@@ -355,27 +355,23 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'caregrid-health' });
 });
 
-app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res) => {
-  try {
-    const uid = req.user!.uid;
-    const email = req.user!.email ?? '';
-    const displayName =
-      typeof req.user!.name === 'string' && req.user!.name.trim()
-        ? req.user!.name.trim()
-        : email.split('@')[0] || 'Clinician';
-    const userRow = await getOrCreateUser(uid, email, displayName);
-    res.json({
-      user: {
-        id: userRow.id,
-        uid: userRow.uid,
-        email: userRow.email,
-        displayName: userRow.displayName,
-      },
-    });
-  } catch (error) {
-    console.error('Failed to sync authenticated user:', error);
-    res.status(500).json({ error: 'Failed to authenticate user workspace.' });
-  }
+app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => {
+  // Authentication is based on the verified, signed Google session cookie.
+  // Do not make session validation depend on Neon availability or schema migrations.
+  const email = req.user!.email ?? '';
+  const displayName =
+    typeof req.user!.name === 'string' && req.user!.name.trim()
+      ? req.user!.name.trim()
+      : email.split('@')[0] || 'Clinician';
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    user: {
+      uid: req.user!.uid,
+      email,
+      displayName,
+    },
+  });
 });
 
 app.get('/api/workspace', requireAuth, async (req: AuthRequest, res) => {
