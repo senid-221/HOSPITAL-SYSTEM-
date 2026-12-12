@@ -718,9 +718,6 @@ function HospitalPlatform() {
             <h1 className="text-xl font-semibold text-slate-900">
               Sign in to Hospital Operations
             </h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Authenticate with your Google Cloud account to access patient EHR records, ward capacity, National ID verification, and the Mutuelle Center in PostgreSQL.
-            </p>
           </div>
 
           {authError && (
