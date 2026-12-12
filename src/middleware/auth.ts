@@ -1,9 +1,23 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
+import { jwtVerify } from 'jose';
+import { getSessionKey, SESSION_COOKIE_NAME } from '../lib/session.ts';
+
+export interface GoogleSessionUser {
+  uid: string;
+  email: string;
+  name: string;
+  picture: string;
+}
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: GoogleSessionUser;
+}
+
+function readSessionCookie(req: Request): string | undefined {
+  const cookieHeader = req.headers.cookie || '';
+  const entry = cookieHeader.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE_NAME}=`));
+  return entry ? decodeURIComponent(entry.slice(SESSION_COOKIE_NAME.length + 1)) : undefined;
 }
 
 export const requireAuth = async (
@@ -11,29 +25,31 @@ export const requireAuth = async (
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Sign-in token is missing.' });
-    return;
-  }
-
-  const token = authHeader.slice('Bearer '.length).trim();
+  const token = readSessionCookie(req);
   if (!token) {
-    res.status(401).json({ error: 'Unauthorized: Authentication token is empty.' });
+    res.status(401).json({ error: 'Unauthorized: Google Sign-In is required.' });
     return;
   }
 
   try {
-    req.user = await adminAuth.verifyIdToken(token);
-    if (req.user.email_verified !== true) {
-      res.status(403).json({ error: 'Please verify your email address before accessing the hospital workspace.' });
+    const { payload } = await jwtVerify(token, getSessionKey(), {
+      issuer: 'caregrid-hospital',
+      audience: 'caregrid-web',
+      algorithms: ['HS256'],
+    });
+    if (!payload.sub || typeof payload.email !== 'string' || typeof payload.name !== 'string') {
+      res.status(401).json({ error: 'Unauthorized: Invalid Google session.' });
       return;
     }
+    req.user = {
+      uid: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      picture: typeof payload.picture === 'string' ? payload.picture : '',
+    };
     next();
-    return;
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired authentication token.' });
-    return;
+    console.error('Google session verification failed:', error);
+    res.status(401).json({ error: 'Unauthorized: Google session is invalid or expired.' });
   }
 };

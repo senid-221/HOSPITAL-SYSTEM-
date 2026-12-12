@@ -58,6 +58,32 @@ export async function getOrCreateUser(uid: string, email: string, displayName: s
   }
 }
 
+export async function getPatientAiContextDb(userId: number, patientId: string) {
+  try {
+    const rows = await db
+      .select({
+        age: patients.age,
+        sex: patients.sex,
+        department: patients.department,
+        status: patients.status,
+        triageLevel: patients.triageLevel,
+        diagnosis: patients.diagnosis,
+        allergies: patients.allergies,
+        heartRate: patients.heartRate,
+        bloodPressure: patients.bloodPressure,
+        spo2: patients.spo2,
+        tempC: patients.tempC,
+      })
+      .from(patients)
+      .where(and(eq(patients.id, patientId), eq(patients.userId, userId)))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    console.error('Database getPatientAiContextDb failed:', error);
+    throw new Error('Failed to load selected patient context.', { cause: error });
+  }
+}
+
 export async function getWorkspaceForUser(userId: number, ownerUid: string) {
   try {
     const [
