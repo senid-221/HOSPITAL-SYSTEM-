@@ -60,7 +60,7 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
     setError('');
     setSending(true);
     try {
-      const answer = await onSendMessage(nextMessages, selectedPatient);
+      const answer = await onSendMessage(nextMessages);
       setMessages([...nextMessages, { role: 'assistant', content: answer }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI Doctor is temporarily unavailable. Please try again.');
