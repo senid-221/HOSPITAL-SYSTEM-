@@ -747,7 +747,7 @@ function HospitalPlatform() {
         userName={user.displayName || user.email}
         onBack={() => navigateToPath('/', 'overview')}
         onOpenTriage={() => navigateToPath('/', 'triage')}
-        onSendMessage={(messages, patient) => sendAIDoctorMessageApi(messages, patient?.id)}
+        onSendMessage={(messages, patient, conversationId) => sendAIDoctorMessageApi(messages, patient?.id, conversationId)}
       />
     );
   }
