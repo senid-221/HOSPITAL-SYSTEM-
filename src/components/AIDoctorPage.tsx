@@ -16,9 +16,15 @@ import {
   Activity,
   AlertTriangle,
   LoaderCircle,
+  History,
+  ImagePlus,
+  Save,
+  UsersRound,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Patient, StaffMember } from '../types/healthcare';
+import { analyzeAIDoctorXrayApi, fetchAIDoctorConversationApi, fetchAIDoctorConversationsApi, fetchAIDoctorReportsApi, recommendAIDoctorStaffApi, saveAIDoctorReportApi } from '../services/apiClient';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -28,7 +34,7 @@ interface AIDoctorPageProps {
   userName: string;
   onBack: () => void;
   onOpenTriage: () => void;
-  onSendMessage: (messages: ChatMessage[], patient?: Patient) => Promise<string>;
+  onSendMessage: (messages: ChatMessage[], patient?: Patient, conversationId?: string) => Promise<{ reply: string; conversationId: string }>;
 }
 
 const STARTERS = [
@@ -44,8 +50,18 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [conversationId, setConversationId] = useState('');
+  const [history, setHistory] = useState<Array<{ id: string; title: string }>>([]);
+  const [reports, setReports] = useState<Array<{ id: string; title: string; content: string; reportType: string }>>([]);
+  const [toolResult, setToolResult] = useState('');
+  const [toolBusy, setToolBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const selectedPatient = patients.find((patient) => patient.id === selectedPatientId);
+
+  useEffect(() => {
+    void Promise.all([fetchAIDoctorConversationsApi(), fetchAIDoctorReportsApi()]).then(([items, saved]) => { setHistory(items); setReports(saved); }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -60,8 +76,10 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
     setError('');
     setSending(true);
     try {
-      const answer = await onSendMessage(nextMessages.slice(-12), selectedPatient);
-      setMessages([...nextMessages, { role: 'assistant', content: answer }]);
+      const result = await onSendMessage(nextMessages.slice(-12), selectedPatient, conversationId || undefined);
+      setConversationId(result.conversationId);
+      setMessages([...nextMessages, { role: 'assistant', content: result.reply }]);
+      setHistory(await fetchAIDoctorConversationsApi());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI Doctor is temporarily unavailable. Please try again.');
     } finally {
@@ -71,8 +89,49 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
 
   const startNewChat = () => {
     setMessages([]);
+    setConversationId('');
     setDraft('');
     setError('');
+  };
+
+  const openConversation = async (id: string) => {
+    setToolBusy(true); setError('');
+    try {
+      const item = await fetchAIDoctorConversationApi(id);
+      setConversationId(item.id);
+      setMessages(item.messages.map((message) => ({ role: message.role === 'assistant' ? 'assistant' : 'user', content: message.content })));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to open conversation.'); }
+    finally { setToolBusy(false); }
+  };
+
+  const saveReport = async () => {
+    if (!messages.length || !selectedPatient) { setError('Choose a patient and complete a conversation before saving a report.'); return; }
+    setToolBusy(true); setError('');
+    try {
+      const report = await saveAIDoctorReportApi({ patientId: selectedPatient.id, reportType: 'AI-assisted clinical note', title: 'AI Doctor consultation summary', content: messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\\n\\n') });
+      setReports((current) => [report, ...current]); setToolResult('Clinical report saved to CareGrid.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to save report.'); }
+    finally { setToolBusy(false); }
+  };
+
+  const analyzeImage = async (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 7 * 1024 * 1024) { setError('Choose a JPEG, PNG or WebP image smaller than 7 MB.'); return; }
+    setToolBusy(true); setError(''); setToolResult('');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
+      const result = await analyzeAIDoctorXrayApi({ imageBase64: dataUrl.split(',')[1] || '', mimeType: file.type, patientId: selectedPatient?.id });
+      setToolResult(result.analysis); setReports((current) => [result.report, ...current]);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Image analysis failed.'); }
+    finally { setToolBusy(false); if (fileRef.current) fileRef.current.value = ''; }
+  };
+
+  const suggestStaff = async () => {
+    if (!selectedPatient) { setError('Select a patient before requesting staff recommendations.'); return; }
+    setToolBusy(true); setError(''); setToolResult('');
+    try { const result = await recommendAIDoctorStaffApi(selectedPatient.id); setToolResult(result.recommendations || 'No recommendation returned.'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Unable to recommend staff.'); }
+    finally { setToolBusy(false); }
   };
 
   return (
