@@ -164,6 +164,17 @@ export async function createAppointmentApi(
   return data.appointment;
 }
 
+export async function sendAIDoctorMessageApi(
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+): Promise<string> {
+  const response = await authFetch('/api/ai/doctor-chat', {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
+  });
+  const data = await parseApiResponse<{ reply: string }>(response);
+  return data.reply;
+}
+
 export async function analyzeSymptomsAiApi(input: {
   patientName: string;
   patientAge: number;
