@@ -180,6 +180,33 @@ export const aiTriageSessions = pgTable('ai_triage_sessions', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+export const aiDoctorConversations = pgTable('ai_doctor_conversations', {
+  id: text('id').primaryKey(),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  patientId: text('patient_id').references(() => patients.id, { onDelete: 'set null' }),
+  title: text('title').notNull().default('New consultation'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const aiDoctorMessages = pgTable('ai_doctor_messages', {
+  id: text('id').primaryKey(),
+  conversationId: text('conversation_id').references(() => aiDoctorConversations.id, { onDelete: 'cascade' }).notNull(),
+  role: text('role').notNull(),
+  content: text('content').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const aiDoctorReports = pgTable('ai_doctor_reports', {
+  id: text('id').primaryKey(),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  patientId: text('patient_id').references(() => patients.id, { onDelete: 'set null' }),
+  reportType: text('report_type').notNull(),
+  title: text('title').notNull(),
+  content: text('content').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   patients: many(patients),
   wardBeds: many(wardBeds),

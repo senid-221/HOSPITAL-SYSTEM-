@@ -167,13 +167,13 @@ export async function createAppointmentApi(
 export async function sendAIDoctorMessageApi(
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   patientId?: string,
-): Promise<string> {
+  conversationId?: string,
+): Promise<{ reply: string; conversationId: string }> {
   const response = await authFetch('/api/ai/doctor-chat', {
     method: 'POST',
-    body: JSON.stringify({ messages, ...(patientId ? { patientId } : {}) }),
+    body: JSON.stringify({ messages, ...(patientId ? { patientId } : {}), ...(conversationId ? { conversationId } : {}) }),
   });
-  const data = await parseApiResponse<{ reply: string }>(response);
-  return data.reply;
+  return parseApiResponse<{ reply: string; conversationId: string }>(response);
 }
 
 export async function analyzeSymptomsAiApi(input: {
@@ -327,5 +327,33 @@ export async function payMutuelFeeApi(
       body: JSON.stringify({ paymentCode, officerOverride }),
     },
   );
+  return parseApiResponse(response);
+}
+
+
+export interface AIDoctorConversationSummary { id: string; title: string; createdAt: string; updatedAt: string }
+export interface AIDoctorReport { id: string; patientId: string | null; reportType: string; title: string; content: string; createdAt: string }
+export async function fetchAIDoctorConversationsApi(): Promise<AIDoctorConversationSummary[]> {
+  const response = await authFetch('/api/ai/doctor-conversations');
+  return (await parseApiResponse<{ conversations: AIDoctorConversationSummary[] }>(response)).conversations;
+}
+export async function fetchAIDoctorConversationApi(id: string) {
+  const response = await authFetch(`/api/ai/doctor-conversations/${encodeURIComponent(id)}`);
+  return (await parseApiResponse<{ conversation: AIDoctorConversationSummary & { messages: Array<{ role: string; content: string }> } }>(response)).conversation;
+}
+export async function fetchAIDoctorReportsApi(): Promise<AIDoctorReport[]> {
+  const response = await authFetch('/api/ai/doctor-reports');
+  return (await parseApiResponse<{ reports: AIDoctorReport[] }>(response)).reports;
+}
+export async function saveAIDoctorReportApi(input: { patientId?: string; reportType: string; title: string; content: string }): Promise<AIDoctorReport> {
+  const response = await authFetch('/api/ai/doctor-reports', { method: 'POST', body: JSON.stringify(input) });
+  return (await parseApiResponse<{ report: AIDoctorReport }>(response)).report;
+}
+export async function analyzeAIDoctorXrayApi(input: { imageBase64: string; mimeType: string; patientId?: string }): Promise<{ analysis: string; report: AIDoctorReport }> {
+  const response = await authFetch('/api/ai/doctor-xray', { method: 'POST', body: JSON.stringify(input) });
+  return parseApiResponse(response);
+}
+export async function recommendAIDoctorStaffApi(patientId: string): Promise<{ recommendations: string; staff: StaffMember[] }> {
+  const response = await authFetch('/api/ai/doctor-staff-recommendations', { method: 'POST', body: JSON.stringify({ patientId }) });
   return parseApiResponse(response);
 }
