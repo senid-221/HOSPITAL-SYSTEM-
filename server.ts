@@ -986,11 +986,15 @@ app.post('/api/ai/doctor-chat', requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
+    if (input.messages.some((message) => message.role !== 'assistant' && message.role !== 'user')) {
+      res.status(400).json({ error: 'Message roles must be user or assistant.' });
+      return;
+    }
     const messages = input.messages.map((message) => ({
-      role: message.role === 'assistant' ? 'model' : message.role === 'user' ? 'user' : '',
+      role: message.role === 'assistant' ? ('model' as const) : ('user' as const),
       content: typeof message.content === 'string' ? message.content.trim() : '',
     }));
-    if (messages.some((message) => !message.role || !message.content || message.content.length > 4000)) {
+    if (messages.some((message) => !message.content || message.content.length > 4000)) {
       res.status(400).json({ error: 'Each message must contain valid text of up to 4,000 characters.' });
       return;
     }
