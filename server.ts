@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { OAuth2Client } from 'google-auth-library';
 import { SignJWT } from 'jose';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { SESSION_COOKIE_NAME, getSessionKey } from './src/lib/session.ts';
 import * as dotenv from 'dotenv';
 import express from 'express';
@@ -15,6 +15,12 @@ import {
   getOrCreateUser,
   getPatientAiContextDb,
   getPatientNotesDb,
+  createAiDoctorConversationDb,
+  listAiDoctorConversationsDb,
+  getAiDoctorConversationDb,
+  appendAiDoctorMessagesDb,
+  saveAiDoctorReportDb,
+  listAiDoctorReportsDb,
   getWorkspaceForUser,
   insertAiTriageSessionDb,
   insertAppointmentDb,
@@ -89,7 +95,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '12mb' }));
 
 function isSafeExternalHttpsUrl(rawUrl: string | undefined): string | null {
   if (!rawUrl || !rawUrl.trim()) return null;
@@ -968,6 +974,121 @@ app.post('/api/mutuel/submissions/:id/pay', requireAuth, async (req: AuthRequest
   } catch (error) {
     console.error('Failed to complete 250 RWF payment:', error);
     res.status(500).json({ error: 'Failed to complete Mobile Money payment.' });
+  }
+});
+
+// === AI Doctor persistent workspace, reports, imaging and staff support ===
+app.get('/api/ai/doctor-conversations', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    res.json({ conversations: await listAiDoctorConversationsDb(user.id) });
+  } catch (error) {
+    console.error('AI Doctor history list failed:', error);
+    res.status(500).json({ error: 'Unable to load AI Doctor history.' });
+  }
+});
+
+app.get('/api/ai/doctor-conversations/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    const conversation = await getAiDoctorConversationDb(user.id, String(req.params.id));
+    if (!conversation) { res.status(404).json({ error: 'Conversation not found.' }); return; }
+    res.json({ conversation });
+  } catch (error) {
+    console.error('AI Doctor conversation fetch failed:', error);
+    res.status(500).json({ error: 'Unable to load this conversation.' });
+  }
+});
+
+app.get('/api/ai/doctor-reports', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    res.json({ reports: await listAiDoctorReportsDb(user.id) });
+  } catch (error) {
+    console.error('AI Doctor reports list failed:', error);
+    res.status(500).json({ error: 'Unable to load clinical reports.' });
+  }
+});
+
+app.post('/api/ai/doctor-reports', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    const body = req.body as { patientId?: string; reportType?: string; title?: string; content?: string };
+    if (!body.title?.trim() || !body.content?.trim() || body.title.length > 180 || body.content.length > 20000) {
+      res.status(400).json({ error: 'A report title and content (up to 20,000 characters) are required.' }); return;
+    }
+    let patientId: string | null = null;
+    if (body.patientId) {
+      const patient = await getPatientAiContextDb(user.id, body.patientId);
+      if (!patient) { res.status(404).json({ error: 'Patient not found in your workspace.' }); return; }
+      patientId = body.patientId;
+    }
+    const report = await saveAiDoctorReportDb(user.id, {
+      id: randomUUID(), patientId, reportType: String(body.reportType ?? 'Clinical note').slice(0, 60),
+      title: body.title.trim(), content: body.content.trim(),
+    });
+    res.status(201).json({ report });
+  } catch (error) {
+    console.error('AI Doctor report save failed:', error);
+    res.status(500).json({ error: 'Unable to save this report.' });
+  }
+});
+
+app.post('/api/ai/doctor-xray', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!aiClient) { res.status(503).json({ error: 'Gemini AI is not configured.' }); return; }
+    const body = req.body as { imageBase64?: string; mimeType?: string; patientId?: string };
+    const mimeType = body.mimeType;
+    if (!body.imageBase64 || body.imageBase64.length > 10_000_000 || !['image/jpeg', 'image/png', 'image/webp'].includes(String(mimeType))) {
+      res.status(400).json({ error: 'Upload a JPEG, PNG or WebP image smaller than 7 MB.' }); return;
+    }
+    let patientContext = null;
+    if (body.patientId) {
+      const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+      patientContext = await getPatientAiContextDb(user.id, body.patientId);
+      if (!patientContext) { res.status(404).json({ error: 'Patient not found in your workspace.' }); return; }
+    }
+    const result = await aiClient.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: [{ role: 'user', parts: [
+        { text: 'Review this radiology image as a clinical decision-support assistant. First state whether the image is technically adequate and identify the modality/body region only if reasonably clear. Describe visible findings cautiously, distinguish observations from possibilities, mention limitations and urgent red flags if apparent. Do not make a definitive diagnosis or replace a radiologist. Do not invent patient history. Structure the response with Image quality, Observations, Possible significance, Limitations, and Recommended clinician review. This is an AI preliminary aid, not a radiology report.' + (patientContext ? '\nLimited patient context (supporting only): ' + JSON.stringify(patientContext) : '') },
+        { inlineData: { mimeType, data: body.imageBase64 } },
+      ] }],
+      config: { temperature: 0.15, maxOutputTokens: 1200 },
+    });
+    const analysis = (result.text ?? '').trim();
+    if (!analysis) { res.status(502).json({ error: 'No image analysis was returned.' }); return; }
+    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    const report = await saveAiDoctorReportDb(user.id, {
+      id: randomUUID(), patientId: body.patientId ?? null, reportType: 'AI preliminary imaging review',
+      title: 'AI imaging review', content: analysis,
+    });
+    res.json({ analysis, report });
+  } catch (error) {
+    console.error('AI Doctor imaging analysis failed:', error);
+    res.status(500).json({ error: 'Unable to analyze this image right now.' });
+  }
+});
+
+app.post('/api/ai/doctor-staff-recommendations', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!aiClient) { res.status(503).json({ error: 'Gemini AI is not configured.' }); return; }
+    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    const body = req.body as { patientId?: string };
+    if (!body.patientId) { res.status(400).json({ error: 'Select a patient first.' }); return; }
+    const patient = await getPatientAiContextDb(user.id, body.patientId);
+    if (!patient) { res.status(404).json({ error: 'Patient not found in your workspace.' }); return; }
+    const workspace = await getWorkspaceForUser(user.id, req.user!.uid);
+    const availableStaff = workspace.staff.filter((member) => member.shiftStatus !== 'Off Duty').map(({ fullName, role, department, specialty, shiftStatus }) => ({ fullName, role, department, specialty, shiftStatus }));
+    const result = await aiClient.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: [{ role: 'user', parts: [{ text: 'Suggest suitable staff from this roster for clinician review. Do not assign automatically. Explain match by specialty, department and shift. If none fit, say so. Patient summary: ' + JSON.stringify(patient) + '\nAvailable staff: ' + JSON.stringify(availableStaff) }] }],
+      config: { temperature: 0.1, maxOutputTokens: 700 },
+    });
+    res.json({ recommendations: (result.text ?? '').trim(), staff: availableStaff });
+  } catch (error) {
+    console.error('AI Doctor staff recommendation failed:', error);
+    res.status(500).json({ error: 'Unable to suggest staff right now.' });
   }
 });
 
