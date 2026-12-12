@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AdmitPatientModal } from './components/AdmitPatientModal';
+import { AIDoctorPage } from './components/AIDoctorPage';
 import { AiSymptomTriageView } from './components/AiSymptomTriageView';
 import { AppointmentsView } from './components/AppointmentsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -50,6 +51,7 @@ import {
   payMutuelFeeApi,
   rejectMutuelApi,
   submitMutuelApi,
+  sendAIDoctorMessageApi,
   updateAppointmentStatusApi,
   updatePatientVitalsApi,
   updateStaffShiftApi,
@@ -735,6 +737,21 @@ function HospitalPlatform() {
     );
   }
 
+  const isAIDoctorRoute = currentPath.toLowerCase() === '/aidoctor';
+
+  if (isAIDoctorRoute) {
+    return (
+      <AIDoctorPage
+        patients={workspace.patients}
+        staff={workspace.staff}
+        userName={user.displayName || user.email}
+        onBack={() => navigateToPath('/', 'overview')}
+        onOpenTriage={() => navigateToPath('/', 'triage')}
+        onSendMessage={sendAIDoctorMessageApi}
+      />
+    );
+  }
+
   const isMutuellePortalRoute = currentPath.toLowerCase() === '/mutuelle-portal';
 
   if (isMutuellePortalRoute) {
@@ -800,6 +817,18 @@ function HospitalPlatform() {
         </nav>
 
         <div className="pt-2 border-t border-slate-200">
+          <a
+            href="/aidoctor"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToPath('/aidoctor');
+            }}
+            className="mb-2 w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>AI Doctor</span>
+            <span className="ml-auto text-[9px] font-bold uppercase tracking-wider">New</span>
+          </a>
           <a
             href="/mutuelle-portal"
             onClick={(e) => {
