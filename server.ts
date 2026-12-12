@@ -1103,6 +1103,7 @@ app.post('/api/ai/doctor-chat', requireAuth, async (req: AuthRequest, res) => {
     const input = req.body as {
       messages?: Array<{ role?: string; content?: string }>;
       patientId?: string;
+      conversationId?: string;
     };
     if (!Array.isArray(input.messages) || input.messages.length === 0 || input.messages.length > 12) {
       res.status(400).json({ error: 'Send between 1 and 12 conversation messages.' });
@@ -1167,7 +1168,21 @@ app.post('/api/ai/doctor-chat', requireAuth, async (req: AuthRequest, res) => {
       res.status(502).json({ error: 'AI Doctor returned an empty response. Please try again.' });
       return;
     }
-    res.json({ reply });
+    const userRow = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', String(req.user!.name ?? 'Clinician'));
+    let conversationId = input.conversationId;
+    if (conversationId) {
+      const existing = await getAiDoctorConversationDb(userRow.id, conversationId);
+      if (!existing) { res.status(404).json({ error: 'Conversation not found.' }); return; }
+    } else {
+      conversationId = randomUUID();
+      await createAiDoctorConversationDb(userRow.id, conversationId, input.patientId ?? null, messages[messages.length - 1]!.content.slice(0, 72));
+    }
+    const latestQuestion = messages[messages.length - 1]!.content;
+    await appendAiDoctorMessagesDb(conversationId, [
+      { id: randomUUID(), role: 'user', content: latestQuestion },
+      { id: randomUUID(), role: 'assistant', content: reply },
+    ]);
+    res.json({ reply, conversationId });
   } catch (error) {
     console.error('AI Doctor chat failed:', error);
     res.status(500).json({ error: 'Unable to contact AI Doctor right now. Please try again.' });
