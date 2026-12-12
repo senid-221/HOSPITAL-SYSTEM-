@@ -1005,7 +1005,7 @@ app.post('/api/ai/doctor-chat', requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
-    let patientContext: Awaited<ReturnType<typeof getPatientAiContextDb>> = null;
+    let patientContext: Awaited<ReturnType<typeof getPatientAiContextDb>> | null = null;
     if (input.patientId !== undefined) {
       if (typeof input.patientId !== 'string' || input.patientId.length > 128) {
         res.status(400).json({ error: 'Invalid patient selection.' });
