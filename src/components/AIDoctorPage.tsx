@@ -60,7 +60,7 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
     setError('');
     setSending(true);
     try {
-      const answer = await onSendMessage(nextMessages.slice(-12));
+      const answer = await onSendMessage(nextMessages.slice(-12), selectedPatient);
       setMessages([...nextMessages, { role: 'assistant', content: answer }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI Doctor is temporarily unavailable. Please try again.');
@@ -173,7 +173,7 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
               <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_8px_30px_rgba(15,23,42,.06)] focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-100/70">
                 <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(draft); } }} placeholder="Ask a clinical question… (Enter to send, Shift + Enter for a new line)" rows={3} maxLength={4000} className="max-h-40 min-h-[76px] w-full resize-y border-0 bg-transparent px-1 py-1 text-sm leading-6 text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0" />
                 <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2">
-                  <span className="text-[10px] text-slate-400">Avoid entering unnecessary identifying patient information.</span>
+                  <span className="text-[10px] text-slate-400">Selected record context excludes direct identifiers; avoid adding extra personal details.</span>
                   <button disabled={!draft.trim() || sending} onClick={() => void send(draft)} className="inline-flex h-9 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp className="h-4 w-4" /> Send</button>
                 </div>
               </div>
@@ -185,7 +185,7 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
         <aside className="hidden border-l border-slate-200/80 bg-white p-4 xl:block">
           <div className="mb-4">
             <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">CareGrid context</h2>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">Choose an existing patient to keep their record close while you work. Patient details are not automatically sent in this first version.</p>
+            <p className="mt-1 text-[11px] leading-5 text-slate-400">Choose a patient to securely add a limited clinical summary from their CareGrid record to the AI context. Names, MRNs and phone numbers are excluded.</p>
           </div>
           <label className="mb-2 block text-xs font-semibold text-slate-700" htmlFor="ai-patient-context">Selected patient</label>
           <select id="ai-patient-context" value={selectedPatientId} onChange={(event) => setSelectedPatientId(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100">
@@ -205,7 +205,7 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
           )}
           <div className="mt-6 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3">
             <div className="flex items-center gap-2 text-xs font-bold text-indigo-800"><CheckCircle2 className="h-4 w-4" /> Connected to CareGrid</div>
-            <p className="mt-1.5 text-[11px] leading-5 text-indigo-700/80">Your Google session and hospital workspace remain the source of access control and patient records.</p>
+            <p className="mt-1.5 text-[11px] leading-5 text-indigo-700/80">Patient context is fetched server-side and scoped to your signed-in CareGrid workspace. Direct identifiers are not sent to Gemini.</p>
           </div>
         </aside>
       </div>
