@@ -16,9 +16,15 @@ import {
   Activity,
   AlertTriangle,
   LoaderCircle,
+  History,
+  ImagePlus,
+  Save,
+  UsersRound,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Patient, StaffMember } from '../types/healthcare';
+import { analyzeAIDoctorXrayApi, fetchAIDoctorConversationApi, fetchAIDoctorConversationsApi, fetchAIDoctorReportsApi, recommendAIDoctorStaffApi, saveAIDoctorReportApi } from '../services/apiClient';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -28,7 +34,7 @@ interface AIDoctorPageProps {
   userName: string;
   onBack: () => void;
   onOpenTriage: () => void;
-  onSendMessage: (messages: ChatMessage[], patient?: Patient) => Promise<string>;
+  onSendMessage: (messages: ChatMessage[], patient?: Patient, conversationId?: string) => Promise<{ reply: string; conversationId: string }>;
 }
 
 const STARTERS = [
@@ -44,8 +50,18 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [conversationId, setConversationId] = useState('');
+  const [history, setHistory] = useState<Array<{ id: string; title: string }>>([]);
+  const [reports, setReports] = useState<Array<{ id: string; title: string; content: string; reportType: string }>>([]);
+  const [toolResult, setToolResult] = useState('');
+  const [toolBusy, setToolBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const selectedPatient = patients.find((patient) => patient.id === selectedPatientId);
+
+  useEffect(() => {
+    void Promise.all([fetchAIDoctorConversationsApi(), fetchAIDoctorReportsApi()]).then(([items, saved]) => { setHistory(items); setReports(saved); }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -60,8 +76,10 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
     setError('');
     setSending(true);
     try {
-      const answer = await onSendMessage(nextMessages.slice(-12), selectedPatient);
-      setMessages([...nextMessages, { role: 'assistant', content: answer }]);
+      const result = await onSendMessage(nextMessages.slice(-12), selectedPatient, conversationId || undefined);
+      setConversationId(result.conversationId);
+      setMessages([...nextMessages, { role: 'assistant', content: result.reply }]);
+      setHistory(await fetchAIDoctorConversationsApi());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI Doctor is temporarily unavailable. Please try again.');
     } finally {
@@ -71,8 +89,49 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
 
   const startNewChat = () => {
     setMessages([]);
+    setConversationId('');
     setDraft('');
     setError('');
+  };
+
+  const openConversation = async (id: string) => {
+    setToolBusy(true); setError('');
+    try {
+      const item = await fetchAIDoctorConversationApi(id);
+      setConversationId(item.id);
+      setMessages(item.messages.map((message) => ({ role: message.role === 'assistant' ? 'assistant' : 'user', content: message.content })));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to open conversation.'); }
+    finally { setToolBusy(false); }
+  };
+
+  const saveReport = async () => {
+    if (!messages.length || !selectedPatient) { setError('Choose a patient and complete a conversation before saving a report.'); return; }
+    setToolBusy(true); setError('');
+    try {
+      const report = await saveAIDoctorReportApi({ patientId: selectedPatient.id, reportType: 'AI-assisted clinical note', title: 'AI Doctor consultation summary', content: messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\\n\\n') });
+      setReports((current) => [report, ...current]); setToolResult('Clinical report saved to CareGrid.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to save report.'); }
+    finally { setToolBusy(false); }
+  };
+
+  const analyzeImage = async (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 7 * 1024 * 1024) { setError('Choose a JPEG, PNG or WebP image smaller than 7 MB.'); return; }
+    setToolBusy(true); setError(''); setToolResult('');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
+      const result = await analyzeAIDoctorXrayApi({ imageBase64: dataUrl.split(',')[1] || '', mimeType: file.type, patientId: selectedPatient?.id });
+      setToolResult(result.analysis); setReports((current) => [result.report, ...current]);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Image analysis failed.'); }
+    finally { setToolBusy(false); if (fileRef.current) fileRef.current.value = ''; }
+  };
+
+  const suggestStaff = async () => {
+    if (!selectedPatient) { setError('Select a patient before requesting staff recommendations.'); return; }
+    setToolBusy(true); setError(''); setToolResult('');
+    try { const result = await recommendAIDoctorStaffApi(selectedPatient.id); setToolResult(result.recommendations || 'No recommendation returned.'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Unable to recommend staff.'); }
+    finally { setToolBusy(false); }
   };
 
   return (
@@ -115,6 +174,17 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
             <HeartPulse className="h-4 w-4" /> Symptom triage
           </button>
           <div className="mt-6 border-t border-slate-100 pt-5">
+            <div className="mb-3 flex items-center justify-between px-2"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Recent conversations</p><History className="h-3.5 w-3.5 text-slate-400" /></div>
+            <div className="max-h-44 space-y-1 overflow-y-auto">
+              {history.map((item) => <button key={item.id} disabled={toolBusy} onClick={() => void openConversation(item.id)} className="w-full truncate rounded-lg px-2 py-2 text-left text-[11px] text-slate-600 hover:bg-slate-50">{item.title}</button>)}
+              {!history.length && <p className="px-2 text-[11px] text-slate-400">Your saved chats will appear here.</p>}
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Saved reports ({reports.length})</p>
+              <div className="max-h-36 space-y-1 overflow-y-auto">{reports.slice(0, 8).map((report) => <button key={report.id} onClick={() => setToolResult(report.content)} className="w-full truncate rounded-lg px-2 py-2 text-left text-[11px] text-slate-600 hover:bg-slate-50">{report.title}</button>)}</div>
+            </div>
+          </div>
+          <div className="mt-6 border-t border-slate-100 pt-5">
             <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Hospital overview</p>
             <div className="space-y-2">
               <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-3">
@@ -140,6 +210,15 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">{messages.length ? 'Clinical conversation' : 'How can I support your care today?'}</h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Ask clinical questions, organize a differential, or prepare patient-friendly explanations. Responses are support material for a qualified clinician to review.</p>
             </div>
+
+            <div className="mb-5 flex flex-wrap gap-2">
+              <button onClick={() => fileRef.current?.click()} disabled={toolBusy} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"><ImagePlus className="h-4 w-4" /> Analyze X-ray</button>
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => void analyzeImage(event.target.files?.[0])} />
+              <button onClick={() => void suggestStaff()} disabled={toolBusy || !selectedPatient} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"><UsersRound className="h-4 w-4" /> Suggest staff</button>
+              <button onClick={() => void saveReport()} disabled={toolBusy || !messages.length || !selectedPatient} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"><Save className="h-4 w-4" /> Save report</button>
+            </div>
+            {toolBusy && <div className="mb-3 flex items-center gap-2 text-xs text-indigo-600"><LoaderCircle className="h-4 w-4 animate-spin" /> Working…</div>}
+            {toolResult && <div className="mb-5 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4"><div className="mb-2 flex items-center justify-between"><p className="text-xs font-bold text-indigo-900">AI Doctor result</p><button onClick={() => setToolResult('')} aria-label="Close result"><X className="h-4 w-4 text-indigo-500" /></button></div><p className="whitespace-pre-wrap text-xs leading-6 text-slate-700">{toolResult}</p></div>}
 
             {!messages.length ? (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -185,7 +264,7 @@ export function AIDoctorPage({ patients, staff, userName, onBack, onOpenTriage, 
         <aside className="hidden border-l border-slate-200/80 bg-white p-4 xl:block">
           <div className="mb-4">
             <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">CareGrid context</h2>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">Choose a patient to securely add a limited clinical summary from their CareGrid record to the AI context. Names, MRNs and phone numbers are excluded.</p>
+            <p className="mt-1 text-[11px] leading-5 text-slate-400">Select a patient to securely add limited clinical context, run staff matching, and save reports. Direct identifiers are excluded from AI context.</p>
           </div>
           <label className="mb-2 block text-xs font-semibold text-slate-700" htmlFor="ai-patient-context">Selected patient</label>
           <select id="ai-patient-context" value={selectedPatientId} onChange={(event) => setSelectedPatientId(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100">

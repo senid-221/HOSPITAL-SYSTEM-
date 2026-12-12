@@ -22,6 +22,9 @@ import type {
 import { db } from './index.ts';
 import {
   aiTriageSessions,
+  aiDoctorConversations,
+  aiDoctorMessages,
+  aiDoctorReports,
   appointments,
   cbhiRegistry,
   clinicalNotes,
@@ -754,4 +757,35 @@ export async function linkTriageSessionAppointmentDb(
     console.error('Database linkTriageSessionAppointmentDb failed:', error);
     throw new Error('Failed to link phone consultation booking.', { cause: error });
   }
+}
+
+
+export async function createAiDoctorConversationDb(userId: number, id: string, patientId: string | null, title: string) {
+  const rows = await db.insert(aiDoctorConversations).values({ id, userId, patientId, title }).returning();
+  return rows[0];
+}
+
+export async function listAiDoctorConversationsDb(userId: number) {
+  return db.select().from(aiDoctorConversations).where(eq(aiDoctorConversations.userId, userId)).orderBy(desc(aiDoctorConversations.updatedAt)).limit(50);
+}
+
+export async function getAiDoctorConversationDb(userId: number, conversationId: string) {
+  const rows = await db.select().from(aiDoctorConversations).where(and(eq(aiDoctorConversations.userId, userId), eq(aiDoctorConversations.id, conversationId))).limit(1);
+  if (!rows[0]) return null;
+  const messages = await db.select().from(aiDoctorMessages).where(eq(aiDoctorMessages.conversationId, conversationId)).orderBy(aiDoctorMessages.createdAt);
+  return { ...rows[0], messages };
+}
+
+export async function appendAiDoctorMessagesDb(conversationId: string, messages: Array<{ id: string; role: string; content: string }>) {
+  if (messages.length) await db.insert(aiDoctorMessages).values(messages.map((message) => ({ ...message, conversationId })));
+  await db.update(aiDoctorConversations).set({ updatedAt: new Date() }).where(eq(aiDoctorConversations.id, conversationId));
+}
+
+export async function saveAiDoctorReportDb(userId: number, report: { id: string; patientId: string | null; reportType: string; title: string; content: string }) {
+  const rows = await db.insert(aiDoctorReports).values({ ...report, userId }).returning();
+  return rows[0];
+}
+
+export async function listAiDoctorReportsDb(userId: number) {
+  return db.select().from(aiDoctorReports).where(eq(aiDoctorReports.userId, userId)).orderBy(desc(aiDoctorReports.createdAt)).limit(50);
 }
