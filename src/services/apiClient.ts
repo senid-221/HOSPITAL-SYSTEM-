@@ -167,10 +167,11 @@ export async function createAppointmentApi(
 export async function sendAIDoctorMessageApi(
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   patientId?: string,
+  conversationId?: string,
 ): Promise<{ reply: string; conversationId: string }> {
   const response = await authFetch('/api/ai/doctor-chat', {
     method: 'POST',
-    body: JSON.stringify({ messages, ...(patientId ? { patientId } : {}) }),
+    body: JSON.stringify({ messages, ...(patientId ? { patientId } : {}), ...(conversationId ? { conversationId } : {}) }),
   });
   return parseApiResponse<{ reply: string; conversationId: string }>(response);
 }
